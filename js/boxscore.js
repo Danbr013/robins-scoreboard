@@ -54,6 +54,11 @@
     return all.slice(start);
   }
 
+  /** What counts, word for word the same as Film Room's Player stats. */
+  const STAT_RULES = 'Kills include tips, roll shots, setter dumps, tools (off the block: a block touch or block out), ' +
+    'overpasses punished and jousts won; blocks include monster blocks and one-hand blocks (Kong); points are kills, aces and blocks. ' +
+    'Errors are by team: missed serves, and their other errors (Film Room splits them by kind and player).';
+
   function blankPlayer(num, name) { return { num: String(num || ''), name: name || '', kills: 0, aces: 0, blocks: 0, points: 0, serves: 0, serveErrors: 0 }; }
 
   function compute(events, match, opts) {
@@ -178,7 +183,8 @@
       rows.push(['', 'Timeouts', null, null, null, t.timeouts]);
       rows.push([]);
     });
-    rows.push([{ v: 'Kills include tips, roll shots, setter dumps, tools, overpasses and jousts; blocks include monster blocks. ' +
+    // The same rules as Film Room's Player stats (0.17 and up), so the two sheets agree on a match scored in both.
+    rows.push([{ v: STAT_RULES + ' ' +
       (serve ? 'Serves count the rallies each player served (from the lineups).' : 'Enter the lineups (More → Starting lineups) to see who served and who missed.'), s: 'note' }]);
     const out = [{ name: 'Box score', cols: [6, 34, 8, 8, 8, 8, 8, 13], rows }];
 
@@ -217,7 +223,7 @@
     return lines.map(r => r.map(q).join(',')).join('\n');
   }
 
-  const api = { matchEvents, compute, sheets, csv, howLabel };
+  const api = { matchEvents, compute, sheets, csv, howLabel, STAT_RULES };
   root.RobinsBox = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
