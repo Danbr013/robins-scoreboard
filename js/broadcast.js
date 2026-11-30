@@ -342,7 +342,8 @@
         c.restore();
       }
       // A play has no panel: a statement play already had the whole screen, a point play is only the tag.
-      const panelH = m.kind === 'SERVER' ? (m.detail ? 84 : 0) : m.kind === 'SUB' ? 124 : m.kind === 'PLAY' ? 0 : PANEL_H;
+      const bio = m.kind === 'SERVER' ? bioParts(m.bio) : [];
+      const panelH = m.kind === 'SERVER' ? (m.detail ? 84 : 0) + (bio.length ? BIO_H : 0) : m.kind === 'SUB' ? 124 : m.kind === 'PLAY' ? 0 : PANEL_H;
       if (panelOpen <= 0 || panelH <= 0) return;
       const left = home ? extLeft : extRight - PANEL_W, right = left + PANEL_W, bottom = extTop - 8, top = bottom - panelH;
       c.save();
@@ -351,13 +352,53 @@
       else if (m.kind === 'SERVER') {
         darkPanel(left, top, PANEL_W, panelH);
         fillRect(left, top + 10, 8, panelH - 20, color);
-        const parts = m.detail.trim().split(/\s{2,}/);
-        font('c', 24);
-        text(parts[0], left + 28, baseline(top, panelH), 'c', 24, CREAM);
-        font('d', 64);
-        text(parts[1] || '', right - 28, baseline(top, panelH) + 2, 'd', 64, GOLD, 'right');
+        let rowTop = top;
+        if (bio.length) {
+          drawBio(bio, left + 28, rowTop, PANEL_W - 56, t);
+          rowTop += BIO_H;
+          if (m.detail) fillRect(left + 28, rowTop, PANEL_W - 56, 2, 'rgba(250,246,237,.16)');
+        }
+        if (m.detail) {
+          const parts = m.detail.trim().split(/\s{2,}/);
+          font('c', 24);
+          text(parts[0], left + 28, baseline(rowTop, 84), 'c', 24, CREAM);
+          font('d', 64);
+          text(parts[1] || '', right - 28, baseline(rowTop, 84) + 2, 'd', 64, GOLD, 'right');
+        }
       } else if (m.kind === 'SUB') drawSubPanel(left, top, PANEL_W, panelH, m);
       c.restore();
+    }
+
+    /**
+     * The server's bio (Robins players, from the Team Hub): height, positions and hometown, each under a small gold label,
+     * left to right. Blank ones are skipped; values shrink together to fit the panel.
+     */
+    const BIO_H = 64, BIO_LABELS = ['HEIGHT', 'POSITION', 'HOMETOWN'];
+    function bioParts(bio) {
+      if (!Array.isArray(bio)) return [];
+      return bio.slice(0, 3).map((v, i) => {
+        let value = String(v || '').trim().toUpperCase();
+        if (i === 1) value = value.split(/\s*[,/&]\s*|\s+and\s+/i).filter(Boolean).join(' / ');
+        return [i === 1 && / \/ /.test(value) ? 'POSITIONS' : BIO_LABELS[i], value];
+      }).filter(p => p[1]);
+    }
+    function drawBio(parts, x, top, maxW, t) {
+      const gap = 34;
+      let size = 28;
+      const width = sz => { font('d', sz); return parts.reduce((w, p) => w + measure(p[1]), 0) + gap * (parts.length - 1); };
+      while (size > 16 && width(size) > maxW) size -= 1;
+      let px = x;
+      parts.forEach((p, i) => {
+        const a = clamp((t - 0.45 - i * 0.12) / 0.3, 0, 1);
+        spacing(0.12, 13);
+        text(p[0], px, top + 22, 'c', 13, GOLD, 'left', a);
+        spacing(0, 13);
+        font('d', size);
+        const w = measure(p[1]);
+        text(p[1], px, top + 52, 'd', size, CREAM, 'left', a);
+        px += w + gap;
+        if (i < parts.length - 1) fillRect(px - gap / 2 - 1, top + 16, 2, 38, rgba(GOLD, 0.35 * a));
+      });
     }
 
     /** The small line on a play's tag: 3RD KILL THIS MATCH after a statement play, ROLL SHOT · 4TH KILL for a point play. */
@@ -1154,16 +1195,18 @@
     function introOf(st) {
       const it = st.intro && typeof st.intro === 'object' ? st.intro : {};
       const side = v => (v && typeof v === 'object' ? v : {});
+      const list = (v, n) => (Array.isArray(v) ? v : []).map(x => String(x || '').trim()).filter(Boolean).slice(0, n);
       return { event: upper(it.event || st.eventTitle), sub: upper(it.sub), round: upper(it.round), place: upper(it.place),
-        dates: upper(it.dates), eventId: String(it.eventId || ''), home: side(it.home), away: side(it.away),
-        notes: (Array.isArray(it.notes) ? it.notes : []).map(n => String(n || '').trim()).filter(Boolean).slice(0, 3) };
+        dates: upper(it.dates), eventId: String(it.eventId || ''), logoHasName: !!it.logoHasName, home: side(it.home), away: side(it.away),
+        h2h: list(it.h2h, 2).map(upper), tag: upper(it.tag).slice(0, 30), notes: list(it.notes, 3) };
     }
-    const seasonRows = it => ['home', 'away'].map(side => [it[side].last, it[side].rank].map(upper).filter(Boolean));
+    // Under each team's name: points and league rank (gold), events played and best finish, latest finish.
+    const seasonRows = it => ['home', 'away'].map(side => [it[side].rank, it[side].best, it[side].last].map(upper).filter(Boolean));
     function introStages(it) {
       const stages = [];
       if (it.event) stages.push(['reveal', 5.6]);
       stages.push(['matchup', 10]);
-      if (it.notes.length || seasonRows(it).some(r => r.length)) stages.push(['season', 8.5]);
+      if (it.notes.length || it.h2h.length || seasonRows(it).some(r => r.length)) stages.push(['season', 9.5]);
       stages.push(['format', 6.5]);
       stages.push(['matchup', 999]);
       return stages;
@@ -1190,7 +1233,8 @@
       if (open <= 0) return;
       const rows = seasonRows(it), cols = rows.some(r => r.length);
       const size = kind === 'matchup' ? [1060, it.place ? 346 : 312]
-        : kind === 'season' ? [940, 44 + (cols ? 112 : 0) + (it.notes.length ? 14 + 32 * it.notes.length : 0) + 14]
+        : kind === 'season' ? [940, 44 + (cols ? colsH(rows) : 0) + (it.h2h.length ? 16 + 32 * it.h2h.length : 0)
+          + (it.notes.length ? 14 + 32 * it.notes.length : 0) + 14]
         : [960, 100];
       const w = size[0], h = size[1];
       const bottom = layout === 'bar' ? BAR_Y - 12 : H - 60;
@@ -1224,7 +1268,11 @@
       const vis = Math.min(easeOut(t / 0.5), easeOut((len - t) / 0.7));
       if (vis <= 0) return;
       const leaving = 1 - easeOut((len - t) / 0.7);
-      const cx = CENTER_X, cy = 252, R = 116;
+      // A logo that already spells out the tournament (Events: Logo shows the name) is drawn bigger and higher,
+      // and the name line is left off; the subtitle, dates and place stay.
+      const eventImg = it.eventId ? logo('event:' + it.eventId) : null;
+      const named = !!(eventImg && it.logoHasName);
+      const cx = CENTER_X, cy = named ? 226 : 252, R = 116;
       c.save();
       // Dim the picture behind the emblem, fading out above the score bar so the bar stays as bright as ever.
       c.globalAlpha = vis;
@@ -1238,9 +1286,9 @@
       c.save();
       c.translate(cx, cy); c.scale(k, k);
       c.globalAlpha = vis * clamp(t / 0.3, 0, 1);
-      const eventImg = it.eventId ? logo('event:' + it.eventId) : null;
       const badge = logo(st.badge) || logo(st.homeLogo);
-      if (eventImg) fit(eventImg, -170, -120, 340, 240);
+      if (named) fit(eventImg, -290, -170, 580, 340);
+      else if (eventImg) fit(eventImg, -170, -120, 340, 240);
       else {
         circle(0, 0, R, PANEL);
         c.lineWidth = 7; c.strokeStyle = GOLD; c.lineCap = 'round';
@@ -1251,7 +1299,7 @@
       // A light sweep across the emblem.
       const sweep = (t - 1.1) / 0.8;
       if (sweep > 0 && sweep < 1) {
-        c.beginPath(); c.arc(0, 0, eventImg ? 170 : R, 0, Math.PI * 2); c.clip();
+        c.beginPath(); c.arc(0, 0, named ? 300 : eventImg ? 170 : R, 0, Math.PI * 2); c.clip();
         const sx = -260 + 520 * sweep;
         const g = c.createLinearGradient(sx - 60, 0, sx + 60, 0);
         g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, 'rgba(255,255,255,.38)'); g.addColorStop(1, 'rgba(255,255,255,0)');
@@ -1259,25 +1307,28 @@
       }
       c.restore();
 
-      // The name, a red rule, the subtitle, dates and place.
+      // The name (unless the logo shows it), a red rule, the subtitle, dates and place.
       const rise = v => (1 - easeOut(v)) * 24;
       const a1 = clamp((t - 0.45) / 0.4, 0, 1);
-      const nameSize = fitText(it.event, 78, 1100, 'd');
-      spacing(0.02, nameSize);
-      text(it.event, cx, 436 + rise((t - 0.45) / 0.5), 'd', nameSize, CREAM, 'center', a1);
-      spacing(0, nameSize);
+      const ruleY = named ? 418 : 452;
+      if (!named) {
+        const nameSize = fitText(it.event, 78, 1100, 'd');
+        spacing(0.02, nameSize);
+        text(it.event, cx, 436 + rise((t - 0.45) / 0.5), 'd', nameSize, CREAM, 'center', a1);
+        spacing(0, nameSize);
+      }
       const ruleW = 600 * easeInOut((t - 0.75) / 0.6);
-      if (ruleW > 0) fillRect(cx - ruleW / 2, 452, ruleW, 4, RED);
+      if (ruleW > 0) fillRect(cx - ruleW / 2, ruleY, ruleW, 4, RED);
       if (it.sub) {
         const size = fitText(it.sub, 30, 1000, 'c');
         spacing(0.06, size);
-        text(it.sub, cx, 492 + rise((t - 0.9) / 0.5), 'c', size, GOLD, 'center', clamp((t - 0.9) / 0.4, 0, 1));
+        text(it.sub, cx, ruleY + 40 + rise((t - 0.9) / 0.5), 'c', size, GOLD, 'center', clamp((t - 0.9) / 0.4, 0, 1));
       }
       const line = [it.dates, it.place].filter(Boolean).join('  ·  ');
       if (line) {
         const size = fitText(line, 21, 1000, 'c');
         spacing(0.08, size);
-        text(line, cx, (it.sub ? 528 : 496) + rise((t - 1.1) / 0.5), 'c', size, 'rgba(250,246,237,.9)', 'center', clamp((t - 1.1) / 0.4, 0, 1));
+        text(line, cx, ruleY + (it.sub ? 76 : 44) + rise((t - 1.1) / 0.5), 'c', size, 'rgba(250,246,237,.9)', 'center', clamp((t - 1.1) / 0.4, 0, 1));
       }
       spacing(0, 20);
       c.restore();
@@ -1313,6 +1364,7 @@
         if (lu.length) centered('STARTING  ' + lu.join('  ·  '), 'c', 18, 'rgba(250,246,237,.86)', cx, py + ph + (seed ? 76 : 52), 24, w * 0.44);
         c.globalAlpha = 1;
       });
+      matchTag(it.tag, x + w / 2, y + 206, 170, clamp((t - 0.9) / 0.35, 0, 1));
       if (it.place) {
         fillRect(x, y + h - 34, w, 34, CREAM);
         spacing(0.06, 19);
@@ -1322,17 +1374,50 @@
       c.restore();
     }
 
+    const colsH = rows => Math.max(112, 64 + 24 * Math.max(...rows.map(r => r.length)));
+    /** RIVALS or GULF REGION MATCHUP: gold on black, a small chip centred on cx. */
+    function matchTag(tag, cx, top, maxW, alpha) {
+      if (!tag || alpha <= 0) return;
+      c.save();
+      c.globalAlpha *= alpha;
+      spacing(0.12, 16);
+      const size = fitText(tag, 16, maxW - 28, 'c');
+      font('c', size);
+      const tw = measure(tag) + 28;
+      fillRR(cx - tw / 2, top, tw, 26, 5, BLACK);
+      c.lineWidth = 2; c.strokeStyle = GOLD; rr(cx - tw / 2, top, tw, 26, 5); c.stroke();
+      text(tag, cx, top + 19, 'c', size, GOLD, 'center');
+      spacing(0, 16);
+      c.restore();
+    }
+    function tagWidth(tag, maxW) {
+      spacing(0.12, 16);
+      font('c', fitText(tag, 16, maxW - 28, 'c'));
+      const w = measure(tag) + 28;
+      spacing(0, 16);
+      return w;
+    }
+
     function season(s, st, it, rows, cols, x, y, w, h, t) {
       c.save();
       rr(x, y, w, h, 12); c.clip();
       darkPanel(x, y, w, h);
       fillRect(x, y, w, 44, hgrad(x, x + w, [darker(RED, 0.62), RED, darker(RED, 0.62)]));
+      const title = cols ? 'SEASON SO FAR' : it.h2h.length ? 'HEAD TO HEAD' : 'STORYLINE';
       spacing(0.04, 30);
-      centered(cols ? 'SEASON SO FAR' : 'STORYLINE', 'd', 30, CREAM, x + w / 2, y + 1, 43, w - 60);
+      if (it.tag) {
+        // The title moves left to make room for the RIVALS / REGION MATCHUP chip on the right.
+        const size = fitText(title, 30, w / 2 - 40, 'd');
+        text(title, x + 26, baseline(y + 1, 43) + 1, 'd', size, CREAM);
+        spacing(0, 30);
+        const tw = tagWidth(it.tag, w / 2 - 40);
+        matchTag(it.tag, x + w - 22 - tw / 2, y + 9, w / 2 - 40, clamp((t - 0.4) / 0.3, 0, 1));
+      } else centered(title, 'd', 30, CREAM, x + w / 2, y + 1, 43, w - 60);
       spacing(0, 30);
       let top = y + 44;
       if (cols) {
-        fillRect(x + w / 2 - 1, top + 16, 2, 80, 'rgba(250,246,237,.18)');
+        const blockH = colsH(rows);
+        fillRect(x + w / 2 - 1, top + 16, 2, blockH - 32, 'rgba(250,246,237,.18)');
         ['home', 'away'].forEach((side, i) => {
           c.globalAlpha = clamp((t - 0.2 - i * 0.15) / 0.4, 0, 1);
           const cx0 = x + 24 + i * (w / 2);
@@ -1351,7 +1436,25 @@
           });
           c.globalAlpha = 1;
         });
-        top += 112;
+        top += blockH;
+      }
+      if (it.h2h.length) {
+        // The head-to-head: a gold label, then the series and the last meeting (or both teams at a shared event).
+        c.globalAlpha = clamp((t - 0.6) / 0.4, 0, 1);
+        fillRect(x + 24, top + 6, w - 48, 2, 'rgba(236,160,48,.35)');
+        let lx = x + 26;
+        if (!/^BOTH AT /.test(it.h2h[0])) {
+          spacing(0.1, 15);
+          text('HEAD TO HEAD', lx, top + 38, 'c', 15, GOLD);
+          lx += measure('HEAD TO HEAD') + 22;
+          spacing(0, 15);
+        }
+        it.h2h.forEach((line, i) => {
+          const ls = fitText(line, 22, x + w - 26 - lx, 'c');
+          text(line, lx, top + 39 + i * 32, 'c', ls, i ? 'rgba(250,246,237,.86)' : CREAM);
+        });
+        c.globalAlpha = 1;
+        top += 16 + 32 * it.h2h.length;
       }
       it.notes.forEach((note, i) => {
         c.globalAlpha = clamp((t - 0.5 - i * 0.25) / 0.4, 0, 1);

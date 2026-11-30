@@ -563,6 +563,7 @@
     const card = currentCard();
     if (scored && card && ['soon', 'break', 'timeout', 'brb', 'intro'].indexOf(card.type) >= 0) cardToSend = null; // play resumed
     if (result.type === 'SET_END' && !match.matchOver) setTimeout(() => toast('Set ' + match.setNumber + ': More → Starting lineups for this set’s six'), 1800);
+    if (result.type === 'MATCH_END') setTimeout(logResult, 1500);
     const index = record(result.type, side, extra);
     entry.eventIndex = index;
     if (result.type === 'CORRECTION') entry.removed = markRemoved(side);
@@ -572,6 +573,34 @@
   }
 
   function totalPoints(s, side) { return s.completedSets.reduce((n, x) => n + x[side], 0) + M.points(s, side); }
+
+  /**
+   * Logs the finished match to the Team Hub's Match Results tab (service version 6), so head-to-head records fill in
+   * on their own. League teams only (both picked from the team list), once per match: finishing it again after an undo
+   * updates the same row. baseVersion -1 makes an older service refuse it rather than save it as a board.
+   */
+  let resultPending = false;
+  async function logResult() {
+    resultPending = false;
+    if (!match || !match.matchOver || !style.matchId) return;
+    const base = side => { const t = T.find(style[side + 'Logo']); return t && t.id.indexOf('team-') === 0 ? t.name : ''; };
+    const home = base('home'), away = base('away');
+    if (!home || !away) return;
+    const w = M.matchWinner(match);
+    const first = w === 'away' ? 'away' : 'home', second = first === 'home' ? 'away' : 'home';
+    const d = new Date(), date = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    const it = style.intro || {};
+    const result = { id: style.matchId, date, event: it.event || style.eventTitle || '', division: style.division || 'men',
+      round: style.introRound || '', home, away, winner: w || (match.completedSets.length ? 'split' : ''),
+      sets: M.setsWon(match, first) + '\u2013' + M.setsWon(match, second),
+      scores: match.completedSets.map(x => x[first] + '-' + x[second]).join(', ') };
+    try {
+      const res = await A.post({ court, key, op: 'result', baseVersion: -1, result }, 20000);
+      if (res.ok && res.logged) { toast('Result saved to the Team Hub'); loadIntro(true); }
+    } catch (e) {
+      resultPending = true;   // offline: tried again with the next board check
+    }
+  }
 
   /** −1 takes back that team's latest point in this set: mark it in the log so stats can leave it out. */
   function markRemoved(side) {
@@ -778,8 +807,10 @@
     const lib = lu[match.serving + 'Libero'];
     const who = lib && lu[match.serving + 'LiberoFor'] === slot ? lib : number;
     const p = rosterFor(match.serving).find(x => x.num === who);
-    return { side: match.serving, number: who, name: p ? short(p.name).slice(0, 26) : '', full: p ? p.name : '', slot, libero: who === lib };
+    const bio = p && isRobins(match.serving) ? BIO[nameKey(p.name)] : null;
+    return { side: match.serving, number: who, name: p ? short(p.name).slice(0, 26) : '', full: p ? p.name : '', slot, libero: who === lib, bio: bio || null };
   }
+  function isRobins(side) { const t = T.find(style[side + 'Logo']); return !!t && t.id === 'team-robins'; }
 
   /** Who served the rally, kept with the point for the match stats (the lineups give it). */
   function serverForLog() {
@@ -794,7 +825,7 @@
     const lu = lineupFor(match.setNumber);
     if (lu) extra.lineup = { home: (lu.home || []).filter(n => n && n !== GHOST), away: (lu.away || []).filter(n => n && n !== GHOST) };
     const srv = currentServer();
-    if (srv && !srv.ghost) extra.server = { side: srv.side, number: srv.number, name: srv.name };
+    if (srv && !srv.ghost) extra.server = srv.bio ? { side: srv.side, number: srv.number, name: srv.name, bio: srv.bio } : { side: srv.side, number: srv.number, name: srv.name };
     const st = matchStats();
     if (st) extra.stats = st;
     return Object.keys(extra).length ? Object.assign({}, match, extra) : match;
@@ -831,6 +862,7 @@
           if (!firstLoad) toast('Score updated from another scorer’s phone');
         }
         if (!dirty) setSync('SAVED', 'ok');
+        if (resultPending) logResult();
       } catch (e) {
         if (!dirty) setSync(e.message === 'not-configured' ? 'NOT SET UP' : 'OFFLINE', 'bad');
       }
@@ -977,7 +1009,8 @@
     if (document.activeElement !== $('note1In')) $('note1In').value = notes[0] || '';
     if (document.activeElement !== $('note2In')) $('note2In').value = notes[1] || '';
     const it = composeIntro(draft);
-    const facts = ['home', 'away'].map(side => [it[side].seed, it[side].last, it[side].rank].filter(Boolean).join(' · ')).filter(Boolean);
+    const facts = ['home', 'away'].map(side => [it[side].seed, it[side].rank, it[side].best, it[side].last].filter(Boolean).join(' · ')).filter(Boolean)
+      .concat(it.tag ? [it.tag] : [], it.h2h);
     $('introNote').textContent = !introData ? 'Tournaments, standings and last finishes appear here once the live-score service is updated (version 5).'
       : facts.length ? 'From the Team Hub: ' + facts.join(' | ') : 'No standings found for these teams; the intro shows the tournament, teams and format.';
   }
@@ -1006,34 +1039,91 @@
 
   /**
    * style.intro for the video: the tournament (Events tab), the round, each team's line under its name (region and
-   * seed at Regionals, region and league rank otherwise), its latest finish and points, and the storylines.
+   * seed at Regionals, region otherwise), its season so far (points and league rank, events played and best finish,
+   * latest finish), the head-to-head (Match Results: the series and the last meeting, or both teams' finishes at an
+   * event they both played), a RIVALS / REGION MATCHUP tag, and the storylines. Shared places and ranks read T-9th.
    */
   function composeIntro(d) {
-    const events = (introData && introData.events) || [];
+    const data = introData || {};
+    const events = data.events || [];
     const ev = events.find(e => e.id === d.introEvent) || null;
     const regionals = !!ev && /regional/i.test((ev.type || '') + ' ' + ev.name);
     const div = { men: 'men', women: 'women', coed: 'coed' }[d.division] || 'men';
-    const side = s => {
+    const stats = d.introStats !== false;
+    const keys = s => {
       const t = T.find(d[s + 'Logo']);
-      const names = (t ? [t.name].concat(t.aliases || []) : []).concat([d[s + 'Name']]);
-      let st = null, fin = null;
-      names.forEach(n => {
-        const k = keyOf(n) + '|' + div;
-        if (!st && introData && introData.standings && introData.standings[k]) st = introData.standings[k];
-        if (!fin && introData && introData.finishes && introData.finishes[k]) fin = introData.finishes[k];
-      });
+      return (t ? [t.name].concat(t.aliases || []) : []).concat([d[s + 'Name']]).map(keyOf).filter(Boolean);
+    };
+    const first = (map, ks) => { for (const k of ks) if (map && map[k + '|' + div]) return map[k + '|' + div]; return null; };
+    const label = s => { const t = T.find(d[s + 'Logo']);
+      return String(d[s + 'Name'] || (match ? M.name(match, s) : '') || (t ? t.name : '')).trim() || (s === 'home' ? 'Home' : 'Away'); };
+    const seasonEvents = (data.season && data.season.events) || [];
+    const finishesOf = ks => (first(data.season && data.season.teams, ks) || []).map(f => ({ event: (seasonEvents[f[0]] || [])[0] || '',
+      date: (seasonEvents[f[0]] || [])[1] || '', place: f[1], of: f[2] }));
+    const placeNum = p => Number(String(p).replace(/^T-?/i, '')) || 999;
+    const K = { home: keys('home'), away: keys('away') };
+
+    const side = s => {
+      const st = first(data.standings, K[s]), fin = first(data.finishes, K[s]), list = finishesOf(K[s]);
       const out = {};
       if (st) {
         const region = st.region ? st.region + ' Region' : '';
-        out.seed = [region, regionals && st.seed ? '#' + st.seed + ' seed' : ''].filter(Boolean).join(' \u00b7 ');
-        if (d.introStats !== false) out.rank = [st.pts ? st.pts + ' season pts' : '', st.rank ? '#' + st.rank + ' in the league' : ''].filter(Boolean).join(' \u00b7 ');
+        out.seed = [region, regionals && st.seed ? '#' + (st.seedTie ? 'T-' : '') + st.seed + ' seed' : ''].filter(Boolean).join(' · ');
+        if (stats) out.rank = [st.pts ? st.pts + ' season pts' : '', st.rank ? placeWord((st.rankTie ? 'T-' : '') + st.rank) + ' in the league' : '']
+          .filter(Boolean).join(' · ');
       }
-      if (fin && fin.event && d.introStats !== false) out.last = 'Last out: ' + fin.event + ', ' + placeWord(fin.place) + (fin.of ? ' of ' + fin.of : '');
+      if (stats && list.length > 1) {
+        const best = list.reduce((b, f) => (placeNum(f.place) < placeNum(b.place) ? f : b), list[0]);
+        out.best = list.length + ' events · Best: ' + placeWord(best.place) + ' at ' + best.event;
+      }
+      const latest = list.length ? list[list.length - 1] : fin;
+      if (latest && latest.event && stats) out.last = 'Last out: ' + latest.event + ', ' + placeWord(latest.place) + (latest.of ? ' of ' + latest.of : '');
       return out;
     };
-    return { event: ev ? ev.name : '', sub: ev ? ev.sub || '' : '', eventId: ev ? ev.id : '', place: ev ? ev.place || '' : '',
+
+    // Head to head: the meetings in this division (Team 1 / Team 2 either way round), oldest first.
+    const isSide = (name, s) => K[s].indexOf(keyOf(name)) >= 0;
+    const meetings = (data.matches || []).filter(m => m[3] === div &&
+      ((isSide(m[5], 'home') && isSide(m[6], 'away')) || (isSide(m[5], 'away') && isSide(m[6], 'home'))));
+    const h2h = [];
+    if (stats && meetings.length) {
+      const wins = { home: 0, away: 0 };
+      meetings.forEach(m => { if (isSide(m[7], 'home')) wins.home++; else if (isSide(m[7], 'away')) wins.away++; });
+      if (wins.home + wins.away) {
+        const lead = wins.home === wins.away ? '' : wins.home > wins.away ? 'home' : 'away';
+        h2h.push(lead ? 'Series: ' + label(lead) + ' ' + Math.max(wins.home, wins.away) + '–' + Math.min(wins.home, wins.away)
+          : 'Series tied ' + wins.home + '–' + wins.away);
+      }
+      const last = meetings[meetings.length - 1];
+      const where = last[1] + (last[4] ? ' (' + last[4].toLowerCase() + ')' : '');
+      const won = isSide(last[7], 'home') ? 'home' : isSide(last[7], 'away') ? 'away' : '';
+      if (won) h2h.push('Last meeting: ' + where + ', ' + label(won) + ' won' + (last[8] ? ' ' + last[8] : ''));
+      else if (/^split$/i.test(last[7])) h2h.push('Last meeting: ' + where + ', split ' + (last[8] || '1–1'));
+      else h2h.push('Last met: ' + where);
+    } else if (stats) {
+      // Never met (that the Team Hub knows of): the latest event both teams played, and where each finished.
+      const theirs = finishesOf(K.away);
+      const both = finishesOf(K.home).filter(f => theirs.some(g => g.event === f.event && g.date === f.date));
+      const at = both[both.length - 1];
+      if (at) {
+        const other = theirs.find(g => g.event === at.event && g.date === at.date);
+        h2h.push('Both at ' + at.event + ': ' + label('home') + ' ' + placeWord(at.place) + ', ' + label('away') + ' ' + placeWord(other.place));
+      }
+    }
+
+    // RIVALS when Robins meet a base ticked Robins rival on League Teams; a REGION MATCHUP when both share a region.
+    const robinsSide = ['home', 'away'].find(s => { const t = T.find(d[s + 'Logo']); return t && t.id === 'team-robins'; });
+    const other = robinsSide === 'home' ? 'away' : 'home';
+    const regionOf = s => { const k = K[s].find(x => data.regions && data.regions[x]); const st = first(data.standings, K[s]);
+      return (k && data.regions[k]) || (st && st.region) || ''; };
+    let tag = '';
+    if (robinsSide && (data.rivals || []).some(r => K[other].indexOf(r) >= 0)) tag = 'Rivals';
+    else if (regionOf('home') && regionOf('home') === regionOf('away')) tag = regionOf('home') + ' Region matchup';
+
+    return { event: ev ? ev.name : '', sub: ev ? ev.sub || '' : '', eventId: ev ? ev.id : '', logoHasName: !!(ev && ev.logoHasName),
+      place: ev ? ev.place || '' : '',
       dates: ev ? dateRange(ev.start, ev.end) : '', round: d.introRound || '', home: side('home'), away: side('away'),
-      notes: (d.introNotes || []).slice(0, 2) };
+      h2h: h2h.slice(0, 2), tag, notes: (d.introNotes || []).slice(0, 2) };
   }
 
   function fillCap() {
@@ -1085,7 +1175,7 @@
           !confirm('Start a new match? The current score goes back to 0–0.')) return;
       if (match) undoStack.push({ match, style });
       match = M.newMatch(draft.homeName, draft.awayName, draft.format, draft.firstServe || null);
-      style = draftStyle();
+      style = Object.assign(draftStyle(), { matchId: court + '-' + Date.now().toString(36) });
       bannerToSend = null;
       events = [];
       lineups = {}; saveLineups();
@@ -1100,7 +1190,7 @@
       match = M.rename(match, draft.homeName, draft.awayName).state;
       if (!M.sameFormat(match.format, draft.format)) match = Object.assign({}, match, { format: draft.format });
       if (draft.firstServe && match.serving !== draft.firstServe) match = M.setServing(match, draft.firstServe).state;
-      style = draftStyle();
+      style = Object.assign(draftStyle(), { matchId: style.matchId || court + '-' + Date.now().toString(36) });
       toast('Saved');
     }
     show(null);
@@ -1223,10 +1313,14 @@
   /** Surnames the rosters give outright (Team Hub Players tab for Robins, Last name on stream elsewhere). */
   let LAST = {};
   function nameKey(n) { return String(n || '').replace(/[“"][^”"]*[”"]/g, ' ').toLowerCase().replace(/[^a-z0-9]+/g, ''); }
+  /** The server's bio for Robins players: [height, positions, hometown] from the Team Hub (service version 6). */
+  let BIO = {};
   function learnLastNames(res) {
     LAST = {};
     Object.keys(res.lastNames || {}).forEach(k => { if (res.lastNames[k]) LAST[nameKey(k)] = res.lastNames[k]; });
     (res.league || []).forEach(r => { if (r[5]) LAST[nameKey(r[3])] = r[5]; });
+    BIO = {};
+    Object.keys(res.bios || {}).forEach(k => { const b = res.bios[k]; if (Array.isArray(b) && b.some(Boolean)) BIO[nameKey(k)] = b.slice(0, 3); });
   }
   /** The name on the video: first name and surname as the roster has them ("Moe Hargrove"), the surname being the
    *  roster's own when it gives one, else the surname rule (Del Toro, De La Rosa…). */

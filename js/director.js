@@ -70,7 +70,10 @@
     const lu = match.lineup || {};
     ['home', 'away'].forEach(side => { x.lineup[side] = (Array.isArray(lu[side]) ? lu[side] : []).map(v => String(v).trim()).filter(Boolean).slice(0, 12); });
     const sv = match.server;
-    if (sv && (sv.side === 'home' || sv.side === 'away')) x.server = { side: sv.side, number: String(sv.number || '').slice(0, 4), name: String(sv.name || '').slice(0, 40) };
+    if (sv && (sv.side === 'home' || sv.side === 'away')) {
+      x.server = { side: sv.side, number: String(sv.number || '').slice(0, 4), name: String(sv.name || '').slice(0, 40) };
+      if (Array.isArray(sv.bio)) x.server.bio = sv.bio.slice(0, 3).map(v => String(v || '').slice(0, 40));   // height, positions, hometown
+    }
     const st = match.stats || {};
     ['home', 'away'].forEach(side => {
       const t = st[side];
@@ -298,7 +301,7 @@
         if (srv && srv.side === s.serving && srv.number) {
           const p = player(lastExtras, srv.side, srv.number);
           enqueue(moment('SERVER', { side: srv.side, number: srv.number, name: srv.name, word: 'SERVING', detail: p ? 'ACES TODAY  ' + p.aces : '',
-            notBefore: now + SERVER_DELAY }), now);
+            bio: srv.bio || null, notBefore: now + SERVER_DELAY }), now);
         }
       }
       ['home', 'away'].forEach(side => {
