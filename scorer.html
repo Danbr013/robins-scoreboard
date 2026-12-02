@@ -1219,6 +1219,10 @@
         html += '<button class="card" data-region="' + r.id + '">' + logoHtml(r.id) + '<span><span class="t">' + esc(r.name) +
           '</span><span class="s" style="display:block">(' + esc(T.teamNames(r.id).join(', ')) + ')</span></span></button>';
       });
+      const base = T.find('base-robins');
+      if (base) html += '<h3 style="margin:14px 2px 6px">Robins AFB intramurals</h3><button class="card" data-region="base-robins">' + logoHtml('base-robins') +
+        '<span><span class="t">Robins AFB units</span><span class="s" style="display:block">(' + esc(T.teamNames('base-robins').join(', ')) + ')</span></span></button>' +
+        '<h3 style="margin:14px 2px 6px">Other</h3>';
       html += '<button class="card" data-custom="1"><span class="disc" style="background:#22222a">Aa</span><span><span class="t">No logo · type a name</span>' +
         '<span class="s" style="display:block">For teams outside the AVA list</span></span></button>';
       list.innerHTML = html;
@@ -1228,7 +1232,7 @@
       $('pickBack').textContent = '‹ Regions';
       list.innerHTML = T.teamsIn(pickRegion).map(t =>
         '<button class="card" data-team="' + t.id + '">' + logoHtml(t.id, t.color) + '<span><span class="t">' + esc(T.displayName(t)) +
-        '</span><span class="s" style="display:block">' + (t.logo ? esc(T.regionName(t) + ' Region') : 'No logo yet · shows initials') + '</span></span></button>').join('');
+        '</span><span class="s" style="display:block">' + (t.region === 'base-robins' ? 'Robins AFB intramurals' + (t.logo ? '' : ' · shows initials') : t.logo ? esc(T.regionName(t) + ' Region') : 'No logo yet · shows initials') + '</span></span></button>').join('');
     }
   }
 
@@ -1250,7 +1254,7 @@
     draft[pickSide + 'Color'] = t.color || draft[pickSide + 'Color'];
     draft[pickSide + 'Accent'] = '';
     draft[pickSide + 'Kit'] = 'Logo colors';
-    if (pickSide === 'away' && draft.badge && draft.badge.indexOf('region-') === 0 && t.region) draft.badge = t.region;
+    if (pickSide === 'away' && draft.badge && draft.badge.indexOf('region-') === 0 && t.region && t.region.indexOf('region-') === 0) draft.badge = t.region;
     fillSetup();
     show('setup');
   });

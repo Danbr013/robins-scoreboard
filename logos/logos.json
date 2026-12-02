@@ -406,6 +406,112 @@
    "aliases": [
     "Wright-Patterson"
    ]
+  },
+  {
+   "id": "team-472ecs",
+   "name": "BACN",
+   "region": "base-robins",
+   "color": "#8E1B8A",
+   "logo": true,
+   "abbr": "BACN",
+   "aliases": [
+    "472 ECS",
+    "472ECS",
+    "BACN"
+   ],
+   "variant": "472 ECS"
+  },
+  {
+   "id": "team-461acoms",
+   "name": "461 ACOMS",
+   "region": "base-robins",
+   "color": "#2E5C8A",
+   "logo": false,
+   "abbr": "461",
+   "aliases": [
+    "461",
+    "461 ACOMS"
+   ]
+  },
+  {
+   "id": "team-580swes",
+   "name": "580 SWES",
+   "region": "base-robins",
+   "color": "#2E6B4F",
+   "logo": false,
+   "abbr": "580",
+   "aliases": [
+    "580",
+    "580 SWES"
+   ]
+  },
+  {
+   "id": "team-5ccg",
+   "name": "5 CCG",
+   "region": "base-robins",
+   "color": "#5A4A8A",
+   "logo": false,
+   "abbr": "5CCG",
+   "aliases": [
+    "5 CCG"
+   ]
+  },
+  {
+   "id": "team-aflcmcroz",
+   "name": "AFLCMC/ROZ",
+   "region": "base-robins",
+   "color": "#6B5A2E",
+   "logo": false,
+   "abbr": "ROZ",
+   "aliases": [
+    "AFLCMC ROZ",
+    "AFMCLC/ROZ",
+    "ROZ"
+   ]
+  },
+  {
+   "id": "team-78sfs",
+   "name": "78 SFS",
+   "region": "base-robins",
+   "color": "#1F3F6B",
+   "logo": false,
+   "abbr": "78",
+   "aliases": [
+    "78 SFS"
+   ]
+  },
+  {
+   "id": "team-728bmcs",
+   "name": "728 BMCS",
+   "region": "base-robins",
+   "color": "#4A4A4A",
+   "logo": false,
+   "abbr": "728",
+   "aliases": [
+    "728 BMCS"
+   ]
+  },
+  {
+   "id": "team-ew",
+   "name": "EW",
+   "region": "base-robins",
+   "color": "#7A2E2E",
+   "logo": false,
+   "abbr": "EW",
+   "aliases": [
+    "EW"
+   ]
+  },
+  {
+   "id": "team-53caos",
+   "name": "53 CAOS",
+   "region": "base-robins",
+   "color": "#2E4A5A",
+   "logo": false,
+   "abbr": "53",
+   "aliases": [
+    "53 CAOS"
+   ]
   }
  ],
  "regions": [
@@ -450,6 +556,14 @@
    "nickname": "AVA",
    "color": "#2AA8B0",
    "logo": true
+  },
+  {
+   "id": "base-robins",
+   "name": "Robins AFB",
+   "nickname": "Intramurals",
+   "color": "#B01E2D",
+   "abbr": "RAFB",
+   "logo": false
   }
  ],
  "regionOrder": [
