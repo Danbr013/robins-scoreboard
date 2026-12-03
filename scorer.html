@@ -320,6 +320,9 @@
     <button class="big" data-act="hidecard">Hide it</button>
   </div>
   <p class="note">It covers the whole picture until you hide it. Starting soon, set break, timeout and be right back hide by themselves on the next point.</p>
+  <h3>End the stream</h3>
+  <button class="big primary" data-act="endstream" style="width:100%">End stream</button>
+  <p class="note">The camera phone (Robins Live 0.9.1 or later, following this court) puts the 20-second outro on the video (thanks for watching, subscribe and the club's socials), then ends the stream and its recording; a phone that's only recording stops the recording. Nobody has to touch the camera phone. Changed your mind? Tap the gold OUTRO pill at the top within the 20 seconds. The iPhone overlay shows the outro too, until the next match; end Tubeist yourself.</p>
   <h3>Scoreboard</h3>
   <div class="stack">
     <button class="big" data-act="toggleshow" id="showBtn">Hide scoreboard</button>
@@ -533,7 +536,9 @@
     $('situation').textContent = line;
     $('history').textContent = match.completedSets.map((x, i) => 'S' + (i + 1) + ' ' + x.home + '-' + x.away).join('   ');
     $('showBtn').textContent = style.show === false ? 'Show scoreboard' : 'Hide scoreboard';
-    $('cardPill').classList.toggle('hidden', !currentCard());
+    const shownCard = currentCard();
+    $('cardPill').classList.toggle('hidden', !shownCard);
+    $('cardPill').textContent = shownCard && shownCard.type === 'outro' ? 'OUTRO · KEEP GOING' : 'BREAK SCREEN ON · HIDE';
     renderQueue();
     plateLogos();
   }
@@ -1181,6 +1186,8 @@
       match = M.newMatch(draft.homeName, draft.awayName, draft.format, draft.firstServe || null);
       style = Object.assign(draftStyle(), { matchId: court + '-' + Date.now().toString(36) });
       bannerToSend = null;
+      const oldCard = currentCard();
+      if (oldCard && oldCard.type === 'outro') cardToSend = null;   // last match's outro
       events = [];
       lineups = {}; saveLineups();
       record('NEW_MATCH', '');
@@ -1603,12 +1610,27 @@
   }
 
   function hideCard() {
-    if (!currentCard()) { show(null); return; }
+    const was = currentCard();
+    if (!was) { show(null); return; }
     cardToSend = null;
     render();
     queueSave();
     show(null);
-    toast('Break screen off');
+    toast(was.type === 'outro' ? 'Outro off · the stream keeps going' : 'Break screen off');
+  }
+
+  // ---------------------------------------------------------------- end the stream
+  /** The camera phone's outro, then it ends the stream: sent as an "outro" break screen (the service needs no update). */
+  function endStream() {
+    if (!confirm('End the stream?\n\nThe camera phone plays the 20-second outro (subscribe and socials), then ends the stream and its recording.')) return;
+    const o = Object.assign({ youtube: '@RobinsVBC', instagram: '@robins_vbc', facebook: 'Robins Varsity Volleyball Club' },
+      (window.ROBINS_CONFIG && window.ROBINS_CONFIG.outro) || {});
+    // The overlay pages read the handles from the message; the phone uses its own (Settings → Ending the stream).
+    cardToSend = { type: 'outro', title: '', message: [o.youtube, o.instagram, o.facebook].map(v => String(v || '').replace(/\|/g, '')).join('|').slice(0, 120), seconds: 20 };
+    render();
+    queueSave();
+    show(null);
+    toast('Outro on · the camera phone ends the stream in 20 s');
   }
 
   // ---------------------------------------------------------------- more menu
@@ -1779,6 +1801,7 @@
       case 'rosterrefresh': $('rosterNote').textContent = 'Reloading…'; loadRosters(true); loadIntro(true); break;
       case 'showcard': showCard(); break;
       case 'hidecard': hideCard(); break;
+      case 'endstream': endStream(); break;
       case 'close': pickCb = null; show(null); break;
       case 'lineups': openLineups(); break;
       case 'lineupdone': show(null); queueSave(); toast(currentServer() ? 'Lineups saved · the video shows who serves' : 'Lineups saved'); break;

@@ -65,6 +65,11 @@
   .fx .who { position: absolute; inset: 0; opacity: 0; animation: who .45s ease-out 1.15s forwards; }
   @keyframes who { 0% { opacity: 0; transform: translateY(40%); } 100% { opacity: 1; transform: translateY(0); } }
 
+  /* The outro (the scorer page's End stream): fades in once per End stream */
+  .outro-in { animation: outroIn .6s ease-out; }
+  @keyframes outroIn { from { opacity: 0; } to { opacity: 1; } }
+  .outro-row { position: absolute; left: 0; right: 0; display: flex; justify-content: center; align-items: center; white-space: nowrap; }
+
   /* Full-screen break card */
   .card { background: radial-gradient(120% 90% at 50% 40%, #1c1c22 0%, #0b0b0e 62%, #050506 100%); overflow: hidden; }
   .card .glow { position: absolute; top: 0; bottom: 0; width: 520px; opacity: .28; filter: blur(60px); }
@@ -240,7 +245,7 @@
     const left = st.corner === 'tl' || st.corner === 'bl';
     const top = st.corner === 'tl' || st.corner === 'tr';
     const card = board.card;
-    if (fullCard(board)) { drawCard(card, s, st); clearGfx(); return; }
+    if (fullCard(board)) { if (card.type === 'outro') drawOutro(card, st); else drawCard(card, s, st); clearGfx(); return; }
     layer.card.textContent = '';
     clearInterval(cardTimer);
     const b = board.banner;
@@ -490,6 +495,73 @@
     if (st.badge) logoNode(st.badge, null, 40, H - 112, 80, card, 0.95);
     const club = el('abs c', { right: '44px', bottom: '40px', color: 'rgba(250,246,237,.7)', fontSize: '24px', letterSpacing: '.12em', whiteSpace: 'nowrap' }, card);
     club.textContent = 'ROBINS VARSITY VOLLEYBALL';
+  }
+
+  // ---------------------------------------------------------------- outro
+
+  /**
+   * The scorer page's End stream: thanks for watching, subscribe and the club's socials, as the Android app draws it
+   * before it ends the stream. The middle (y 175–535) stays clear for YouTube's end-screen tiles. It stays up until the
+   * next match (Tubeist is ended by hand). The handles come in the message: "YouTube|Instagram|Facebook".
+   */
+  let outroShownAt = null;
+  function drawOutro(c, st) {
+    layer.board.textContent = '';
+    layer.fx.textContent = '';
+    clearInterval(cardTimer);
+    const root = layer.card;
+    root.textContent = '';
+    const card = el('abs card', { left: 0, top: 0, width: px(W), height: px(H) }, root);
+    if (outroShownAt !== c.at) { outroShownAt = c.at; card.classList.add('outro-in'); }
+    el('glow', { left: '-200px', background: '#BE121C', opacity: .22 }, card);
+    el('glow', { right: '-200px', background: GOLD, opacity: .22 }, card);
+    el('band', { top: 0, background: '#BE121C' }, card);
+    el('band', { top: '6px', height: '3px', background: GOLD }, card);
+    el('band', { bottom: '6px', height: '3px', background: GOLD }, card);
+    el('band', { bottom: 0, background: '#BE121C' }, card);
+    logoNode('team-robins', null, W / 2 - 150, 205, 300, card, 0.1);
+
+    const fallback = (window.ROBINS_CONFIG && window.ROBINS_CONFIG.outro) || {};
+    const parts = String(c.message || '').split('|');
+    const pick = (i, key) => (c.message ? parts[i] || '' : fallback[key] || '').trim();
+    const yt = pick(0, 'youtube'), ig = pick(1, 'instagram'), fb = pick(2, 'facebook');
+
+    const event = [st.eventTitle, divisionLabel(st.division)].filter(Boolean).join('  ·  ').toUpperCase();
+    if (event) {
+      const e = el('t c', { top: '41px', height: '32px', lineHeight: '32px', color: GOLD, letterSpacing: '.14em' }, card);
+      e.textContent = event;
+      fit(e, 26, W - 120);   // .t spans W − 120: fit measures against that width
+    }
+    const head = el('t d', { top: '68px', height: '100px', lineHeight: '99px', color: CREAM, letterSpacing: '.02em' }, card);
+    head.textContent = 'THANKS FOR WATCHING';
+    fit(head, 96, W - 120);
+
+    // Subscribe: a red pill with a play triangle, then ON YOUTUBE and the handle.
+    const row = el('outro-row', { top: '556px', height: '58px', gap: '22px' }, card);
+    const pill = el('d', { display: 'inline-flex', alignItems: 'center', gap: '8px', height: '58px', padding: '0 32px 0 22px', borderRadius: '29px',
+      background: '#BE121C', color: CREAM, fontSize: '40px', letterSpacing: '.04em', lineHeight: '58px' }, row);
+    const tri = document.createElementNS(SVGNS, 'svg');
+    tri.setAttribute('width', '18'); tri.setAttribute('height', '22'); tri.setAttribute('viewBox', '0 0 18 22');
+    const path = document.createElementNS(SVGNS, 'path');
+    path.setAttribute('d', 'M0 0L18 11L0 22Z'); path.setAttribute('fill', CREAM);
+    tri.appendChild(path); pill.appendChild(tri);
+    const word = el('', { paddingTop: '5px' }, pill); word.textContent = 'SUBSCRIBE';
+    const on = el('c', { fontSize: '34px', letterSpacing: '.1em', color: 'rgba(250,246,237,.8)' }, row);
+    on.textContent = 'ON YOUTUBE';
+    if (yt) { const h = el('c', { fontSize: '34px', color: CREAM, marginLeft: '-4px' }, row); h.textContent = yt; }
+
+    // The other socials: a gold label, then the handle as typed.
+    const socials = [['INSTAGRAM', ig], ['FACEBOOK', fb]].filter(x => x[1]);
+    if (socials.length) {
+      const line = el('outro-row c', { top: '642px', height: '40px', fontSize: '30px', gap: '0' }, card);
+      socials.forEach((x, i) => {
+        if (i) { const dot = el('', { width: '6px', height: '6px', borderRadius: '50%', background: 'rgba(250,246,237,.55)', margin: '0 24px' }, line); }
+        const l = el('', { color: GOLD, letterSpacing: '.14em', marginRight: '14px' }, line); l.textContent = x[0];
+        const v = el('', { color: CREAM }, line); v.textContent = x[1];
+      });
+      // Shrink the line if the names are long.
+      requestAnimationFrame(() => { const wdt = line.scrollWidth; if (wdt > W - 140) line.style.fontSize = Math.floor(30 * (W - 140) / wdt) + 'px'; });
+    }
   }
 
   function divisionLabel(d) { return d === 'men' ? "Men's" : d === 'women' ? "Women's" : d === 'coed' ? 'Co-Ed' : ''; }
