@@ -1664,8 +1664,8 @@
     if (style && style.matchId && mine.some(e => e.match)) mine = mine.filter(e => !e.match || e.match === style.matchId);
     const logged = RobinsBox.pointsLogged(mine), played = RobinsBox.pointsIn(match);
     if (logged !== played) {
-      alert('This phone has ' + logged + ' of the ' + played + ' points in ' + match.homeName + ' vs ' + match.awayName +
-        ', so its stats would be wrong. The match was scored on another phone. Download the stats on that phone, or use ' +
+      alert(match.homeName + ' vs ' + match.awayName + ' has ' + played + ' points played, but this phone has ' + logged +
+        ' saved, so its stats would be wrong. The match was scored on another phone. Download the stats on that phone, or use ' +
         '“Match stats from a Robins Live score log” with the camera phone’s score_log.json.');
       return null;
     }
