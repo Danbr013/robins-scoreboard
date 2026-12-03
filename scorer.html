@@ -334,6 +334,9 @@
       <button class="big" data-act="boxcsv">Box score (CSV)</button>
       <button class="big" data-act="csv">Raw score log (CSV)</button>
     </div>
+    <button class="big" data-act="fromlog">Match stats from a Robins Live score log</button>
+    <input type="file" id="scoreLogIn" accept=".json,application/json" style="display:none">
+    <div class="note">Only the phone that scored a match has its points. On any other phone, or later, use the camera phone's score_log.json (Documents → Robins Live → the match's folder).</div>
     <button class="big" data-act="tips">Scorer tips</button>
   </div>
   <h3>Camera phone (Robins Live on Android)</h3>
@@ -544,7 +547,8 @@
     const s = match;
     events.push(Object.assign({ time: new Date().toISOString(), type, side: side || '', set: s.setNumber,
       home: s.home, away: s.away, setsHome: M.setsWon(s, 'home'), setsAway: M.setsWon(s, 'away'),
-      serving: s.serving || '', homeName: s.homeName, awayName: s.awayName, kind: '', number: '', player: '' }, extra || {}));
+      serving: s.serving || '', homeName: s.homeName, awayName: s.awayName, kind: '', number: '', player: '',
+      match: (style && style.matchId) || '' }, extra || {}));
     saveEvents();
     return events.length - 1;
   }
@@ -1633,13 +1637,13 @@
   function sendBanner(b) { bannerToSend = b; queueSave(); }
 
   /** The match stats (box score, sets, play-by-play) from this match's part of the log. */
-  function matchBox() {
+  function matchBox(mine) {
     const numbers = [];
     ['home', 'away'].forEach(side => {
       const prefix = (style[side + 'Logo'] || side) + '|' + (style.division || 'men') + '|';
       Object.keys(todayNums).forEach(k => { if (k.indexOf(prefix) === 0) numbers.push({ side, name: todayNums[k].name, number: todayNums[k].number }); });
     });
-    return RobinsBox.compute(RobinsBox.matchEvents(events), match, {
+    return RobinsBox.compute(mine || RobinsBox.matchEvents(events), match, {
       court, division: { men: 'Men', women: 'Women', coed: 'Co-Ed' }[style.division || 'men'],
       nameOf: (side, num) => ((rosterFor(side).find(p => p.num === num) || {}).name || ''),
       lineups, numbers });
@@ -1653,9 +1657,24 @@
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   }
+  /** This phone's log for the match on the board, or null (with a message) when this phone didn't score it. */
+  function thisMatchLog() {
+    if (!match) { toast('Set up the match first'); return null; }
+    let mine = RobinsBox.matchEvents(events);
+    if (style && style.matchId && mine.some(e => e.match)) mine = mine.filter(e => !e.match || e.match === style.matchId);
+    const logged = RobinsBox.pointsLogged(mine), played = RobinsBox.pointsIn(match);
+    if (logged !== played) {
+      alert('This phone has ' + logged + ' of the ' + played + ' points in ' + match.homeName + ' vs ' + match.awayName +
+        ', so its stats would be wrong. The match was scored on another phone. Download the stats on that phone, or use ' +
+        '“Match stats from a Robins Live score log” with the camera phone’s score_log.json.');
+      return null;
+    }
+    return mine;
+  }
   function downloadStats(kind) {
-    if (!match) { toast('Set up the match first'); return; }
-    const box = matchBox();
+    const mine = thisMatchLog();
+    if (!mine) return;
+    const box = matchBox(mine);
     if (kind === 'xlsx') downloadBlob(RobinsXlsx.build(RobinsBox.sheets(box)), 'match-stats-court' + court + '-' + fileBase() + '.xlsx');
     else downloadBlob(new Blob([RobinsBox.csv(box)], { type: 'text/csv' }), 'box-score-court' + court + '-' + fileBase() + '.csv');
   }
@@ -1664,15 +1683,37 @@
     const cols = ['time', 'type', 'side', 'kind', 'number', 'player', 'undone', 'set', 'home', 'away', 'setsHome', 'setsAway', 'serving',
       'serverSide', 'server', 'serverName', 'out', 'outName', 'homeName', 'awayName'];
     const q = v => { const s = String(v == null ? '' : v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-    const csv = [cols.join(',')].concat(events.map(e => cols.map(c => q(e[c])).join(','))).join('\n');
+    const mine = thisMatchLog();
+    if (!mine) return;
+    const csv = [cols.join(',')].concat(mine.map(e => cols.map(c => q(e[c])).join(','))).join('\n');
     const blob = new Blob([csv], { type: 'text/csv' });
     const a = document.createElement('a');
     const names = match ? (match.homeName + '-vs-' + match.awayName).replace(/[^A-Za-z0-9-]+/g, '') : 'match';
     a.href = URL.createObjectURL(blob);
-    a.download = 'score-log-court' + court + '-' + names + '-' + new Date().toISOString().slice(0, 10) + '.csv';
+    a.download = 'score-log-court' + court + '-' + names + '-' + localDate() + '.csv';
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   }
+
+  /** Match stats (Excel) from a Robins Live phone's score_log.json: the whole match, whichever phone scored it. */
+  $('scoreLogIn').addEventListener('change', () => {
+    const f = $('scoreLogIn').files && $('scoreLogIn').files[0];
+    if (!f) return;
+    const r = new FileReader();
+    r.onload = () => {
+      try {
+        const log = JSON.parse(r.result);
+        const got = RobinsBox.fromScoreLog(log);
+        const box = RobinsBox.compute(got.events, got.match, { court, division: { men: 'Men', women: 'Women', coed: 'Co-Ed' }[style && style.division || 'men'],
+          nameOf: () => '', lineups: {}, numbers: [] });
+        const day = String(log.startedAt || '').slice(0, 10) || localDate();
+        const base = (got.match.homeName + '-vs-' + got.match.awayName).replace(/[^A-Za-z0-9-]+/g, '') + '-' + day;
+        downloadBlob(RobinsXlsx.build(RobinsBox.sheets(box)), 'match-stats-court' + court + '-' + base + '.xlsx');
+        toast('Match stats: ' + got.match.homeName + ' vs ' + got.match.awayName + ', ' + got.match.completedSets.map(x => x.home + '–' + x.away).join(', '));
+      } catch (e) { alert('That file isn’t a Robins Live score log (score_log.json).'); }
+    };
+    r.readAsText(f);
+  });
 
   // ---------------------------------------------------------------- tips
   function showTips() { $('tipsHide').checked = A.store('robinsScore.tipsHide') === '1'; show('tips'); }
@@ -1773,6 +1814,7 @@
       case 'csv': downloadCsv(); break;
       case 'xlsx': downloadStats('xlsx'); break;
       case 'boxcsv': downloadStats('csv'); break;
+      case 'fromlog': $('scoreLogIn').value = ''; $('scoreLogIn').click(); break;
       case 'copyoverlay':
         (navigator.clipboard ? navigator.clipboard.writeText(overlayLink()) : Promise.reject())
           .then(() => toast('Overlay link copied'), () => toast('Press and hold the link to copy it'));

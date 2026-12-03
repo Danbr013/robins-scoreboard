@@ -223,7 +223,63 @@
     return lines.map(r => r.map(q).join(',')).join('\n');
   }
 
-  const api = { matchEvents, compute, sheets, csv, howLabel, STAT_RULES };
+  /** Points played in a match state (finished sets and the one in progress). */
+  function pointsIn(match) {
+    if (!match) return 0;
+    return (match.completedSets || []).reduce((n, x) => n + (x.home | 0) + (x.away | 0), 0) + (match.matchOver ? 0 : (match.home | 0) + (match.away | 0));
+  }
+
+  /** Scored points in a log part that weren't taken back. */
+  function pointsLogged(events) { return (events || []).filter(e => scored(e) && !e.undone).length; }
+
+  /**
+   * A Robins Live phone's score_log.json → { events, match } in this page's log format, so any phone or computer can
+   * make the match stats. Corrections (a SYNC back to the score before a point) are undone; a set's last point is
+   * rebuilt from its SET_END (whose own score is the next set at 0–0); who and how come from the plays.
+   */
+  function fromScoreLog(log) {
+    if (!log || !Array.isArray(log.events)) throw new Error('not a Robins Live score log');
+    const homeName = log.home || 'Home', awayName = log.away || 'Away';
+    const preset = M.PRESETS.find(p => p.label === log.format) || M.PRESETS.find(p => p.id === 'bo3');
+    const SC = /^(POINT|SET_END|MATCH_END)$/;
+    let prev = { set: 1, home: 0, away: 0 };
+    const list = [];
+    log.events.forEach(e => {
+      if (SC.test(e.type) && (e.team === 'home' || e.team === 'away')) {
+        const after = { set: prev.set, home: prev.home + (e.team === 'home' ? 1 : 0), away: prev.away + (e.team === 'away' ? 1 : 0) };
+        list.push({ e, before: prev, after, undone: '' });
+        prev = e.type === 'SET_END' ? { set: e.set, home: 0, away: 0 } : after;
+      } else if (e.type === 'SYNC') {
+        const last = list.slice().reverse().find(x => !x.undone);
+        if (last && last.before.set === e.set && last.before.home === e.home && last.before.away === e.away) { last.undone = 'undo'; prev = last.before; }
+      }
+    });
+    const plays = Array.isArray(log.plays) ? log.plays : [];
+    const numberOf = {}, playAt = {};
+    plays.forEach(p => { if (p.number && p.name) numberOf[p.team + '|' + p.name] = p.number; playAt[[p.set, p.home, p.away, p.team].join('|')] = p; });
+    const start = log.startScore || {};
+    let match = M.newMatch(homeName, awayName, preset.format, start.serving || null);
+    const base = { homeName, awayName, kind: '', number: '', player: '' };
+    const events = [Object.assign({ time: log.startedAt, type: 'NEW_MATCH', side: '', set: 1, home: 0, away: 0, setsHome: 0, setsAway: 0, serving: match.serving || '' }, base)];
+    log.events.forEach(e => {
+      if (e.type === 'TIMEOUT' && (e.team === 'home' || e.team === 'away')) {
+        events.push(Object.assign({}, base, { time: e.wall, type: 'TIMEOUT', side: e.team, set: e.set, home: e.home, away: e.away,
+          setsHome: e.setsHome, setsAway: e.setsAway, serving: e.serving || '' }));
+        return;
+      }
+      const x = list.find(y => y.e === e);
+      if (!x) return;
+      const p = playAt[[x.after.set, x.after.home, x.after.away, e.team].join('|')] || {};
+      const player = p.name || '';
+      if (!x.undone) match = M.point(match, e.team).state;
+      events.push(Object.assign({}, base, { time: e.wall, type: x.undone ? 'POINT' : e.type, side: e.team, set: x.after.set,
+        home: x.after.home, away: x.after.away, setsHome: e.setsHome, setsAway: e.setsAway, serving: e.serving || '',
+        kind: p.kind || '', number: p.number || (player ? numberOf[e.team + '|' + player] || '' : ''), player, undone: x.undone }));
+    });
+    return { events, match };
+  }
+
+  const api = { matchEvents, compute, sheets, csv, howLabel, STAT_RULES, pointsIn, pointsLogged, fromScoreLog };
   root.RobinsBox = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
