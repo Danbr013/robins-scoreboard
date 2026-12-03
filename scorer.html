@@ -43,6 +43,24 @@
   .row button { border: 0; background: transparent; font-size: 17px; padding: 15px 4px; border-top: 1px solid var(--line); }
   .row button + button { border-left: 1px solid var(--line); }
   .row button:active { background: var(--line); }
+  /* One-tap scoring (Dec 3): the play buttons give the point and start the animation at once. */
+  .plays { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; padding: 8px 8px 0; border-top: 1px solid var(--line); }
+  .plays button { border: 0; border-radius: 12px; padding: 14px 2px; font-size: 17px; font-weight: 700; letter-spacing: .04em;
+    background: var(--gold); color: var(--black); touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+  .plays button:active { filter: brightness(1.2); }
+  .errs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 6px 8px 8px; }
+  .errs button { border: 0; border-radius: 10px; padding: 10px 2px; font-size: 14px; background: #26262e; color: #d8d4cc; }
+  .plays button:disabled, .errs button:disabled { opacity: .28; }
+  #nums { position: fixed; left: 10px; right: 10px; top: calc(env(safe-area-inset-top) + 44px); background: #101014; border: 1px solid #33333c;
+    border-radius: 16px; padding: 10px; z-index: 15; box-shadow: 0 12px 32px rgba(0,0,0,.65); }
+  #nums .q { font-size: 16px; opacity: .85; margin: 0 4px 8px; }
+  #numGrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; max-height: 46vh; overflow-y: auto; }
+  #numGrid button { border: 0; border-radius: 12px; padding: 8px 2px 6px; background: var(--panel2); color: inherit; }
+  #numGrid button b { display: block; font-family: 'Bebas Neue', sans-serif; font-size: 34px; font-weight: 400; line-height: 1; }
+  #numGrid button span { display: block; font-size: 11px; opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #nums .tier { display: flex; gap: 6px; margin-top: 8px; }
+  #nums .tier button { flex: 1 1 0; border: 0; border-radius: 12px; padding: 11px 2px; font-size: 15px; background: #26262e; color: #d8d4cc; }
+  #nums .tier button.x { flex: 0 0 54px; }
   footer { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; padding: 4px 12px 16px; }
   footer button, .big { border: 0; border-radius: 14px; padding: 16px 8px; font-size: 18px; font-weight: 700; letter-spacing: .05em; background: var(--panel2); }
   footer button:active, .big:active { filter: brightness(1.3); }
@@ -149,6 +167,15 @@
         <button data-act="serve" data-side="home">Serve</button>
         <button data-act="timeout" data-side="home">T/O <span id="homeTo"></span></button>
       </div>
+      <div class="plays">
+        <button data-act="play" data-side="home" data-kind="KILL" data-more="1">Kill</button>
+        <button data-act="play" data-side="home" data-kind="ACE" id="homeAceBtn">Ace</button>
+        <button data-act="play" data-side="home" data-kind="BLOCK" data-more="1">Block</button>
+      </div>
+      <div class="errs">
+        <button data-act="err" data-side="home" data-kind="SERVE_ERROR" id="homeMissBtn">Serve error</button>
+        <button data-act="err" data-side="home" data-kind="ATTACK_ERROR">Attack error</button>
+      </div>
     </section>
     <section class="team" id="awayBox">
       <button class="tap" id="awayTap" data-act="point" data-side="away">
@@ -161,6 +188,15 @@
         <button data-act="minus" data-side="away">−1</button>
         <button data-act="serve" data-side="away">Serve</button>
         <button data-act="timeout" data-side="away">T/O <span id="awayTo"></span></button>
+      </div>
+      <div class="plays">
+        <button data-act="play" data-side="away" data-kind="KILL" data-more="1">Kill</button>
+        <button data-act="play" data-side="away" data-kind="ACE" id="awayAceBtn">Ace</button>
+        <button data-act="play" data-side="away" data-kind="BLOCK" data-more="1">Block</button>
+      </div>
+      <div class="errs">
+        <button data-act="err" data-side="away" data-kind="SERVE_ERROR" id="awayMissBtn">Serve error</button>
+        <button data-act="err" data-side="away" data-kind="ATTACK_ERROR">Attack error</button>
       </div>
     </section>
   </main>
@@ -193,6 +229,13 @@
     <button class="x" data-act="howclose">✕</button>
   </div>
   <div class="hint">Hold Kill for an overpass kill · hold Tip for a joust won · hold Monster block for a one-hand block (Kong)</div>
+</div>
+
+<!-- After a play: who made it? (optional; it goes on the video if the animation is still up) -->
+<div id="nums" class="hidden">
+  <div class="q" id="numsQ">Who?</div>
+  <div id="numGrid"></div>
+  <div class="tier"><button data-act="numsmore">Someone else…</button><button class="x" data-act="numsclose">✕</button></div>
 </div>
 
 <!-- After a timeout: put the timeout screen up? -->
@@ -255,6 +298,10 @@
     <div class="note">Size</div>
     <div class="chips" id="sizeChips" style="margin:6px 0 12px"></div>
   </div>
+  <div class="note">Plays on the video</div>
+  <div class="chips" id="compactChips" style="margin:6px 0 12px"></div>
+  <div class="note">Error tags (SERVICE ERROR / ATTACK ERROR beside the bar)</div>
+  <div class="chips" id="errorTagChips" style="margin:6px 0 12px"></div>
   <div class="note">Corner badge</div>
   <div class="chips" id="badgeChips" style="margin:6px 0 12px"></div>
   <label class="field">Event title (shown until set 1 ends)<input type="text" id="eventIn" maxlength="40" placeholder="e.g. Gulf Regionals" autocomplete="off"></label>
@@ -360,8 +407,10 @@
 <div id="tips" class="sheet hidden">
   <div class="bar"><h2>Before you score</h2><button class="link" data-act="tipsdone">Got it</button></div>
   <ul class="tips">
-    <li><b>Tap a team's big panel</b> to give them the point. Then pick Kill, Ace, Block or Error, and the player, if you want it on the video. Skip it and the bar closes by itself.</li>
-    <li><b>Kill / Ace / Block take turns.</b> If you enter several quickly, each one plays for about 5 seconds, in order. A pill at the top ("2 PLAYS WAITING") shows how many are left; tap it to skip them.</li>
+    <li><b>One tap per point.</b> The big panel gives that team a plain point. <b>Kill, Ace, Block</b> give the point <i>and</i> start the animation at once. Then the team's numbers pop up for a few seconds: tap who did it if you like (it can wait).</li>
+    <li><b>Serve error / Attack error</b> sit under the team that made the error and give the point to the other team. The video shows a small SERVICE ERROR or ATTACK ERROR tag (Match setup can turn those off).</li>
+    <li><b>Hold Kill</b> for tip, roll shot, setter dump, tool, overpass or joust; <b>hold Block</b> for monster block or a one-hand block (Kong).</li>
+    <li><b>Late plays stay small.</b> The full-screen animation only plays with its point; anything entered later is a small tag beside the bar.</li>
     <li><b>T/O</b> uses one of the team's timeouts for this set (the button shows how many are used). It puts a 30-second timeout banner on the video and offers the full timeout screen.</li>
     <li><b>Serve</b> moves the serve. Points move it automatically.</li>
     <li><b>More → Starting lineups</b> (serving order) lets the video show who is serving. Subs, the match intro, player of the match and sponsors are in More too.</li>
@@ -432,6 +481,7 @@
   let serverCard = null;       // the break screen the service last reported
   let cardToSend;              // undefined = no change, null = hide, object = show
   let playToSend;              // a kill/ace/block to animate (sent once)
+  let sendingPlay;             // the one in the save that's on its way
   let rosters = null;          // names and numbers from the Team Hub (via the service)
   let rosterError = '';
   let how = null;              // the point being described: { side, eventIndex, canAce }
@@ -507,6 +557,11 @@
   // ---------------------------------------------------------------- scoring screen
   function render() {
     if (!match) return;
+    ['home', 'away'].forEach(side => {   // an ace and a serve error belong to the serving team (either, until it's known)
+      const serving = !match.serving || match.serving === side;
+      $(side + 'AceBtn').disabled = !serving;
+      $(side + 'MissBtn').disabled = !serving;
+    });
     const g = currentServer();
     $('ghostPill').classList.toggle('hidden', !(g && g.ghost));
     if (g && g.ghost) $('ghostPill').textContent = 'GHOST SERVES · POINT TO ' + M.name(match, M.other(g.side)).toUpperCase();
@@ -634,10 +689,10 @@
     if (navigator.vibrate) navigator.vibrate(20);
     switch (op) {
       case 'point': {
-        const servedBefore = match.serving;
+        // One-tap scoring: the panel is a plain point (Kill / Ace / Block and the error buttons say how).
+        closeNums();
         const index = commit(M.point(match, side), side, serverForLog());
         if (index < 0) toast('The match is over. Start a new one in Match setup.');
-        else askHow(side, index, servedBefore === side);
         break;
       }
       case 'minus': commit(M.removePoint(match, side), side); pumpPlays(); break;
@@ -716,6 +771,7 @@
     const mySeq = ++seq;
     const sentChanges = changes;   // taps made while this save is in flight go out next
     const banner = bannerToSend, card = cardToSend, play = playToSend;
+    sendingPlay = play;
     const body = { court, key, by: clientId, seq: mySeq, baseVersion: serverVersion, match: matchWithExtras(), style };
     if (banner !== undefined) body.banner = banner;
     if (card !== undefined) body.card = card;
@@ -758,6 +814,7 @@
       retryIn = e.message === 'not-configured' ? 0 : 2500;
     } finally {
       saving = false;
+      sendingPlay = undefined;
     }
     if (dirty) setTimeout(flush, retryIn);
   }
@@ -961,6 +1018,10 @@
     chips('layoutChips', [{ label: 'Bottom bar (like VNL)', value: 'bar' }, { label: 'Corner box (legacy)', value: 'box' }],
       draft.layout || 'bar', v => { draft.layout = v; fillSetup(); });
     $('boxOnly').classList.toggle('hidden', draft.layout !== 'box');   // corner and size only move the legacy box
+    chips('compactChips', [{ label: 'Full screen for kills, aces, monster blocks', value: false }, { label: 'Compact: small tags only', value: true }],
+      !!draft.compact, v => { draft.compact = v; fillSetup(); });
+    chips('errorTagChips', [{ label: 'On', value: true }, { label: 'Off', value: false }],
+      draft.errorTags !== false, v => { draft.errorTags = v; fillSetup(); });
     chips('cornerChips', [{ label: 'Top left', value: 'tl' }, { label: 'Top right', value: 'tr' }, { label: 'Bottom left', value: 'bl' }, { label: 'Bottom right', value: 'br' }],
       draft.corner, v => { draft.corner = v; fillSetup(); });
     chips('sizeChips', [{ label: 'Small', value: 0.85 }, { label: 'Medium', value: 1 }, { label: 'Large', value: 1.2 }],
@@ -1173,6 +1234,7 @@
       homeKit: draft.homeKit || null, awayKit: draft.awayKit || null, division: draft.division || 'men',
       homeLogo: draft.homeLogo || null, awayLogo: draft.awayLogo || null, badge: draft.badge || null, eventTitle: draft.eventTitle,
       layout: draft.layout === 'box' ? 'box' : 'bar', introEvent: draft.introEvent || '', introEventName: draft.introEventName || '',
+      compact: !!draft.compact, errorTags: draft.errorTags !== false,
       introRound: draft.introRound || '', introNotes: (draft.introNotes || []).slice(0, 2), introStats: draft.introStats !== false,
       intro: composeIntro(draft) };
   }
@@ -1312,6 +1374,15 @@
   function chooseKind(kind) {
     closeHow();
     if (!how) return;
+    if (how.pick) {
+      // Held Kill or Block: the point and the play picked, in one go.
+      const side = how.side;
+      how = null;
+      if (kind === 'SERVE_ERROR') oneError(M.other(side), 'SERVE_ERROR');
+      else if (kind === 'OPP_ERROR') { const i = commit(M.point(match, side), side, Object.assign(serverForLog(), { kind })); if (i >= 0) toast('Point · their error'); }
+      else onePlay(side, kind);
+      return;
+    }
     how.kind = kind;
     if (kind === 'OPP_ERROR') { tagEvent('', ''); toast('Logged as an opponent error'); return; }
     // No player to pick: the overlay only shows it when it follows this team's timeout (ICED).
@@ -1322,6 +1393,141 @@
   function tagEvent(number, player) {
     const e = events[how.eventIndex];
     if (e) { e.kind = how.kind; e.number = number || ''; e.player = player || ''; saveEvents(); queueSave(); }   // the stats on the video change
+  }
+
+  // ---------------------------------------------------------------- one-tap scoring (the coach's decisions, Dec 3)
+  const NUMS_MS = 6000;      // how long the number buttons stay up after a play
+  let numsFor = null, numsTimer = null;
+  const newId = () => Math.random().toString(36).slice(2, 10);
+
+  /** The rally a play belongs to: the set and score right after its point (a set's last point: that set's final score). */
+  function rallyAfter(result) {
+    const s = result.state;
+    if ((result.type === 'SET_END' || result.type === 'MATCH_END') && s.completedSets.length) {
+      const last = s.completedSets[s.completedSets.length - 1];
+      return { set: s.completedSets.length, home: last.home, away: last.away };
+    }
+    return { set: s.setNumber, home: s.home, away: s.away };
+  }
+
+  /** Kill / Ace / Block (or a play picked by holding): the point and its animation in the same save. Who made it is optional. */
+  function onePlay(side, kind) {
+    if (!match) { openSetup(); return; }
+    if (!M.playOf(kind)) return;
+    if (kind === 'ACE' && match.serving && match.serving !== side) { toast('An ace is only for the serving team'); return; }
+    const result = M.point(match, side);
+    if (!result.type) { toast('The match is over. Start a new one in Match setup.'); return; }
+    if (navigator.vibrate) navigator.vibrate(20);
+    closeHow(); closeNums();
+    const id = newId(), rally = rallyAfter(result);
+    const sent = Object.assign({ kind, side, number: '', name: '', id }, rally);
+    makeWay();
+    playToSend = sent;   // set before the save the point starts, so they go out together
+    const index = commit(result, side, Object.assign(serverForLog(), { kind }));
+    const what = KIND_LABEL[kind] + ' · ' + M.name(match, side).toUpperCase();
+    if (!askNumber(side, index, Object.assign({}, sent), what)) toast(what + ' on screen');
+  }
+
+  /** A one-tap play goes out with its point. A sub or card about to go out goes back to the front of the line. */
+  function makeWay() {
+    const p = playToSend;
+    if (!p || p === sendingPlay || p.kind === 'PLAYER' || M.playOf(p.kind) || p.kind === 'SERVE_ERROR' || p.kind === 'ATTACK_ERROR') return;
+    const extra = {};
+    Object.keys(p).forEach(k => { if (['kind', 'side', 'number', 'name', 'id'].indexOf(k) < 0) extra[k] = p[k]; });
+    playQueue.unshift({ kind: p.kind, side: p.side, number: p.number, name: p.name, extra, id: p.id, mark: null, rally: null, queuedAt: Date.now() });
+    renderQueue();
+  }
+
+  /** Serve error / Attack error by [erring]: the point to the other team, and a small tag on the video. */
+  function oneError(erring, kind) {
+    if (!match) { openSetup(); return; }
+    if (kind === 'SERVE_ERROR' && match.serving && match.serving !== erring) { toast(M.name(match, erring) + ' isn’t serving'); return; }
+    const side = M.other(erring);
+    const result = M.point(match, side);
+    if (!result.type) { toast('The match is over. Start a new one in Match setup.'); return; }
+    if (navigator.vibrate) navigator.vibrate(20);
+    closeHow(); closeNums();
+    // Sent even with error tags off: a missed serve right after the other team's timeout is ICED on the video.
+    makeWay();
+    playToSend = Object.assign({ kind, side, number: '', name: '', id: newId() }, rallyAfter(result));
+    commit(result, side, Object.assign(serverForLog(), { kind }));
+    toast((kind === 'SERVE_ERROR' ? 'Service error' : 'Attack error') + ' · ' + M.name(match, erring) + ' · point ' + M.name(match, side));
+  }
+
+  /** The day-of lineup (this set's six) when it's in, otherwise the roster's numbers. */
+  function numbersFor(side, set) {
+    const lu = (lineups[String(set)] || {})[side] || [];
+    const six = lu.filter(n => n && n !== GHOST);
+    if (six.length) return six.map(n => ({ num: n, name: nameFor(side, n) }));
+    return rosterFor(side).filter(p => p.num).map(p => ({ num: p.num, name: p.name }));
+  }
+
+  function askNumber(side, index, play, what) {
+    const list = numbersFor(side, play.set);
+    if (!list.length) return false;
+    numsFor = { side, index, id: play.id, kind: play.kind, play };
+    $('numsQ').textContent = what + ' · who? (optional)';
+    $('numGrid').innerHTML = list.map(p => '<button data-act="num" data-num="' + esc(p.num) + '" data-name="' + esc(p.name || '') + '"><b>' +
+      esc(p.num) + '</b><span>' + esc(p.name ? short(p.name) : '') + '</span></button>').join('');
+    $('nums').classList.remove('hidden');
+    clearTimeout(numsTimer);
+    numsTimer = setTimeout(closeNums, NUMS_MS);
+    return true;
+  }
+  function closeNums() { clearTimeout(numsTimer); $('nums').classList.add('hidden'); }
+
+  /** Someone not in the six (or no lineup): the full player list, for the same play. */
+  function numbersMore() {
+    const f = numsFor;
+    closeNums();
+    if (!f) return;
+    openPlayersFor(f.side, KIND_LABEL[f.kind] + ' · ' + M.name(match, f.side).toUpperCase() + ' · who?', (num, name) => { numsFor = f; fillNumber(num, name); });
+  }
+
+  /** Who made the play: into the log (the stats), and onto the video if its animation is still up. */
+  function fillNumber(num, name) {
+    const f = numsFor;
+    closeNums();
+    numsFor = null;
+    if (!f || !num) return;
+    if (!name) name = nameFor(f.side, num);
+    const e = events[f.index];
+    if (e) { e.number = num; e.player = name || ''; saveEvents(); }
+    const nm = name ? short(name) : '';
+    // Not out yet: it goes with the name. Already out: the same play again (same id) with the name. The video adds the name
+    // to the play it's showing; a phone or overlay that missed the first one (the court keeps one play) plays it now.
+    if (playToSend && playToSend.id === f.id && !saving) { playToSend.number = num; playToSend.name = nm; }
+    else playToSend = Object.assign({}, f.play, { number: num, name: nm });
+    queueSave();
+    show(null);
+    toast(KIND_LABEL[f.kind] + ' · #' + num + (nm ? ' ' + nm : ''));
+  }
+
+  // Holding Kill or Block opens the other plays for that team (tip, roll, dump, tool, overpass, joust; monster, Kong).
+  let moreTimer = null, moreFired = 0;
+  document.addEventListener('pointerdown', e => {
+    const b = e.target.closest('.plays [data-more]');
+    if (!b) return;
+    clearTimeout(moreTimer);
+    moreTimer = setTimeout(() => {
+      moreFired = Date.now();
+      if (navigator.vibrate) navigator.vibrate([20, 40, 20]);
+      pickHow(b.dataset.side, b.dataset.kind);
+    }, HOLD_MS);
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => document.addEventListener(ev, () => clearTimeout(moreTimer)));
+  document.addEventListener('contextmenu', e => { if (e.target.closest('.plays [data-more]')) e.preventDefault(); });
+
+  function pickHow(side, from) {
+    if (!match) return;
+    how = { side, pick: true };
+    $('howQ').textContent = (from === 'BLOCK' ? 'Which block' : 'Which play') + ' · ' + M.name(match, side).toUpperCase() + ' (gives the point)';
+    const serving = !match.serving || match.serving === side;
+    $('howAce').classList.toggle('hidden', !serving);
+    $('howMiss').classList.toggle('hidden', serving && !!match.serving);
+    $('how').classList.remove('hidden');
+    clearTimeout(howTimer);
+    howTimer = setTimeout(closeHow, 9000);
   }
 
   // ---------------------------------------------------------------- names for the video
@@ -1771,6 +1977,11 @@
       case 'setup': openSetup(); break;
       case 'menu': $('overlayUrl').textContent = overlayLink(); fillCardControls(); drawCameraQr(); show('menu'); break;
       case 'how': if (Date.now() - holdFired > 800) chooseKind(b.dataset.kind); break;   // not the click that ends a hold
+      case 'play': if (Date.now() - moreFired > 800) onePlay(side, b.dataset.kind); break;   // not the lift that ends a hold
+      case 'err': oneError(side, b.dataset.kind); break;
+      case 'num': fillNumber(b.dataset.num || '', b.dataset.name || ''); break;
+      case 'numsmore': numbersMore(); break;
+      case 'numsclose': closeNums(); break;
       case 'howclose': closeHow(); break;
       case 'toscreen': showTimeoutScreen(); break;
       case 'toclose': closeTimeoutBar(); break;

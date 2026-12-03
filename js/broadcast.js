@@ -18,6 +18,8 @@
   const BAR_X = (W - BAR_W) / 2;
   const EXT_W = 280, PANEL_W = 560, PANEL_H = 170, BOX_BOTTOM = 690;
   const BLACK = '#08080A', RED = '#BE121C', GOLD = '#ECA030', CREAM = '#FAF6ED', PANEL = '#1C1C22';
+  /** SERVICE ERROR and ATTACK ERROR tags: dark, so an error never reads like a team's highlight. */
+  const ERROR_BG = '#2B2B31';
   const STAT_ROWS = [['kills', 'KILLS'], ['aces', 'ACES'], ['blocks', 'BLOCKS']];
   const ICE = '#BFE9FF', ICE_DEEP = '#0E3A5C';
   // Team logos sit on a dark plate (their own colours show true; a light plate washed some of them out).
@@ -252,6 +254,17 @@
         sideTag(layout, m.side, 'COMEBACK', m.word, col, textOn(col), tag.t, tag.length, baseY);
       } else if (m.kind === 'SAVED') {
         centerTag(m.word, GOLD, BLACK, tag.t, tag.length, baseY - 30);
+      } else if (m.kind === 'PLAY_TAG' && m.side) {
+        // A late play (or any play in Compact): KILL  #4 SMITH, or the team's name when nobody was picked yet.
+        const col = teamColor(st, m.side);
+        const play = M.playOf(m.word);
+        const word = m.word === 'ICED' ? 'ICED' : play ? play.label : m.word;
+        const who = m.word === 'ICED' ? 'AFTER THE TIMEOUT'
+          : m.number ? ('#' + m.number + ' ' + (m.name || '').toUpperCase()).replace(/ +/g, ' ').trim() : M.name(s, m.side).toUpperCase();
+        sideTag(layout, m.side, word, who, col, textOn(col), tag.t, tag.length, baseY);
+      } else if (m.kind === 'ERROR' && m.side) {
+        // SERVICE ERROR / ATTACK ERROR on the side of the team that made it: the team's name only, on a dark tag.
+        sideTag(layout, m.side, m.word, M.name(s, m.side).toUpperCase(), ERROR_BG, CREAM, tag.t, tag.length, baseY);
       }
     }
 

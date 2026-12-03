@@ -22,7 +22,18 @@
     PLAY: ['A', STATEMENT_S, 30, 1], ICED: ['A', 4.6, 20, 1], MILESTONE: ['A', 5, 35, 2], SERVER: ['A', 4.5, 9, 5], SUB: ['A', 4.5, 20, 2],
     SET_WON: ['C', 7, 30, 0], MATCH_WON: ['C', 20, 60, 0], SET_STATS: ['C', 12, 60, 4], SET_START: ['C', 6, 180, 7],
     TIMEOUT: ['C', 30, 0, 3], INTRO: ['C', 45, 0, 0], POTM: ['C', 15, 60, 4], SPONSOR: ['C', 7, 45, 6],
+    // Small tags beside the bar on the team's side (Dec 3): a play that came in late (or every play in Compact), and
+    // SERVICE ERROR / ATTACK ERROR on the side of the team that made it.
+    PLAY_TAG: ['B', 4, 0, 9], ERROR: ['B', 3.5, 0, 9],
   };
+  /** A play entered more than this long after its point (or after a later point) is only the small tag: never the
+   *  takeover or the bar extension, which would land in the middle of the next rally. The next serve is always later than this. */
+  const LATE_MS = 4000;
+  /** Side tags that say how this point was won: they win over the context tags made by the same point (a run, a tie). */
+  const HOW_TAGS = ['PLAY_TAG', 'ERROR'];
+  const SIDE_TAGS = ['PLAY_TAG', 'ERROR', 'COMEBACK'];
+  const ERROR_WORDS = { SERVE_ERROR: 'SERVICE ERROR', ATTACK_ERROR: 'ATTACK ERROR' };
+  const otherSide = side => (side === 'home' ? 'away' : 'home');
   const OVER_TIMEOUT = ['PLAY', 'MILESTONE', 'SUB', 'ICED'];
   /** Moments drawn across the whole screen (for their first TAKEOVER_S, or all of ICED). */
   const TAKEOVERS = ['PLAY', 'ICED'];
@@ -102,6 +113,8 @@
     let serveRun = null;       // points in a row won on one server's serve: { side, number, name, count }
     let aceRun = null;         // aces in a row by one server: { side, number, set, total, count }
     let track = newTrack(0, false);   // this set: who has trailed, each side's worst deficit, comebacks told, monster blocks
+    let compact = false;       // style.compact: plays are the small tag only, nothing takes over the screen
+    let errorTags = true;      // style.errorTags (on unless false): SERVICE ERROR / ATTACK ERROR tags
 
     function newTrack(set, fromStart) {
       return { set, fromStart, trailed: { home: false, away: false }, worst: { home: null, away: null }, comeback: { home: false, away: false },
@@ -110,7 +123,7 @@
 
     function moment(kind, f) { return Object.assign({ kind, side: null, number: '', name: '', word: '', detail: '', count: 0, aces: 0, out: '', outName: '',
       setNumber: 0, home: 0, away: 0, sponsor: -1, until: 0, stats: null, seconds: seconds(kind), wait: maxWait(kind), statement: false, context: '', hold: 0,
-      queuedAt: 0, startedAt: 0, notBefore: 0 }, f || {}); }
+      id: '', queuedAt: 0, startedAt: 0, notBefore: 0 }, f || {}); }
     function enqueue(m, now) { m.queuedAt = now; queue.push(m); }
     function tag(m, now) { m.startedAt = now; tags = tags.filter(t => t.kind !== m.kind); tags.push(m); }
     function enqueueSponsor(now) {
@@ -158,6 +171,9 @@
       } else if (dh !== 0 || da !== 0) {
         runSide = null; runLength = 0; lastPoint = null; timeoutBy = null; serveRun = null; aceRun = null;   // a jump (caught up after a reconnect): no animation
         track.fromStart = false;
+        // Points for one team only (the scorer catching up): the newest still just happened, so a play with it is on time.
+        if (dh === 0 || da === 0) lastPoint = { side: dh ? 'home' : 'away', set: s.setNumber, home: s.home, away: s.away, at: now, run: 1,
+          saved: '', tie: 0, wonSet: 0, wonMatch: false, iced: false, jump: true };
       }
     }
 
@@ -312,10 +328,34 @@
       });
     }
 
+    /** Late: more than LATE_MS after its point, or a later point (or the other team's) came first. */
+    function isLate(p, side, now) {
+      const lp = lastPoint;
+      if (!lp) return true;
+      if (!samePoint(lp, p) || lp.side !== side) return true;
+      return now - lp.at > LATE_MS;
+    }
+
+    /** The scorer filled in who made a play after it went out (kind PLAYER, text = the play's id): the name goes on it. */
+    function amend(p) {
+      const id = String(p.text || '');
+      if (!id) return;
+      const all = queue.concat(active ? [active] : [], tags);
+      all.forEach(m => {
+        if (m.id !== id || (m.kind !== 'PLAY' && m.kind !== 'PLAY_TAG')) return;
+        m.number = p.number || '';
+        m.name = p.name || '';
+        const play = M.playOf(m.word);
+        const pl = player(lastExtras, m.side, m.number);
+        if (play) m.count = pl ? pl[play.stat] : 0;
+      });
+    }
+
     function event(p, now) {
       const kind = String(p.kind || '').toUpperCase();
       const side = p.side === 'away' ? 'away' : 'home';
       const play = M.playOf(kind);
+      if (kind === 'PLAYER') { amend(p); return; }
       if (play) {
         const pl = player(lastExtras, side, p.number || '');
         const statement = play.tier === 'statement';
@@ -336,16 +376,27 @@
           list.push(rally.total);
           if (near || list.length >= 3) { party = true; special = 'BLOCK PARTY'; }
         }
-        enqueue(moment('PLAY', { side, number: p.number || '', name: p.name || '', word: kind, count: pl ? pl[play.stat] : 0, statement, party,
+        // Late (or Compact): the small tag beside the bar only.
+        if (compact || isLate(p, side, now)) {
+          tag(moment('PLAY_TAG', { side, number: p.number || '', name: p.name || '', word: kind, count: pl ? pl[play.stat] : 0, id: String(p.id || '') }), now);
+          return;
+        }
+        enqueue(moment('PLAY', { id: String(p.id || ''), side, number: p.number || '', name: p.name || '', word: kind, count: pl ? pl[play.stat] : 0, statement, party,
           aces: kind === 'ACE' && aceRun ? aceRun.count : 0, hold: statement ? TAKEOVER_S + (kind === 'ACE' ? ACE_HOLD_S : 0) : 0,
           context: statement ? contextFor(side, p, now, special) : '', wait: statement ? 30 : POINT_WAIT_S,
           seconds: statement ? STATEMENT_S + (kind === 'ACE' ? ACE_HOLD_S : 0) : POINT_S }), now);
-      } else if (kind === 'SERVE_ERROR') {
-        // The other team missed its serve. After this team's own timeout, that's the timeout icing the server.
+      } else if (kind === 'SERVE_ERROR' || kind === 'ATTACK_ERROR') {
+        // [side] won the point on the other team's error. A missed serve after this team's own timeout is the timeout
+        // icing the server (the small tag in Compact); otherwise the error gets a small tag on the side that made it.
         const lp = lastPoint;
-        if (lp && lp.iced && lp.side === side && now - lp.at <= CONTEXT_MS && samePoint(lp, p)) {
+        if (kind === 'SERVE_ERROR' && lp && lp.iced && lp.side === side && now - lp.at <= CONTEXT_MS && samePoint(lp, p)) {
           lp.iced = false;
-          enqueue(moment('ICED', { side, home: lp.home, away: lp.away, setNumber: lp.set }), now);
+          if (compact) tag(moment('PLAY_TAG', { side, word: 'ICED' }), now);
+          else enqueue(moment('ICED', { side, home: lp.home, away: lp.away, setNumber: lp.set }), now);
+          return;
+        }
+        if (errorTags && lp && lp.side === side && samePoint(lp, p) && now - lp.at <= CONTEXT_MS) {
+          tag(moment('ERROR', { side: otherSide(side), word: ERROR_WORDS[kind], id: String(p.id || '') }), now);
         }
       } else if (kind === 'SUB') {
         enqueue(moment('SUB', { side, number: p.number || '', name: p.name || '', out: p.out || '', outName: p.outName || '', word: 'SUB' }), now);
@@ -416,13 +467,18 @@
       if (key !== situationKey) { situationKey = key; situationSince = now; }
       const busy = !!shown || !!takeover;
       let t = null;
-      // A set point tag sits where a run's would: the run waits.
-      if (!busy) tags.filter(m => !sit || (m.kind !== 'RUN' && m.kind !== 'RUN_STOPPED')).forEach(m => { if (!t || m.startedAt > t.startedAt) t = m; });
+      // A set point tag sits where a run's would: the run waits. Of the tags one point made, how it was won shows first.
+      const rank = m => (HOW_TAGS.indexOf(m.kind) >= 0 ? 1 : 0);
+      if (!busy) tags.filter(m => !sit || (m.kind !== 'RUN' && m.kind !== 'RUN_STOPPED')).forEach(m => {
+        if (!t || m.startedAt > t.startedAt || (m.startedAt === t.startedAt && rank(m) > rank(t))) t = m;
+      });
+      // A play or error tag on the set-point team's side steps the set point tag aside while it's up.
+      const covers = t && sit && SIDE_TAGS.indexOf(t.kind) >= 0 && t.side === sit.side;
       const popNow = {};
       Object.keys(pops).forEach(side => { const d = (now - pops[side]) / 1000; if (d < 0.7) popNow[side] = d; });
       return {
         pops: popNow,
-        pointTag: busy || !sit ? null : { situation: sit, t: (now - situationSince) / 1000 },
+        pointTag: busy || !sit || covers ? null : { situation: sit, t: (now - situationSince) / 1000 },
         tag: t ? { moment: t, kind: t.kind, t: (now - t.startedAt) / 1000, length: t.seconds } : null,
         takeover,
         extension: shown && slot(shown.kind) === 'A' ? shown : null,
@@ -440,12 +496,16 @@
     return {
       observe, event, card, frame, animating, reset,
       get extras() { return lastExtras; },
+      get compact() { return compact; },
+      set compact(v) { compact = !!v; },
+      get errorTags() { return errorTags; },
+      set errorTags(v) { errorTags = v !== false; },
       get sponsorCount() { return sponsorCount; },
       set sponsorCount(v) { sponsorCount = Math.max(0, v | 0); if (nextSponsor >= sponsorCount) nextSponsor = 0; },
     };
   }
 
-  const api = { Director, KINDS, TAKEOVER_S, STATEMENT_S, POINT_S, BIG_HAND, MAX_CARDS, ACE_HOLD_S, handName, extrasFrom, isMilestone, statLine, ordinal, statForPlay };
+  const api = { Director, KINDS, TAKEOVER_S, STATEMENT_S, POINT_S, BIG_HAND, MAX_CARDS, ACE_HOLD_S, LATE_MS, ERROR_WORDS, handName, extrasFrom, isMilestone, statLine, ordinal, statForPlay };
   root.RobinsDirector = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
