@@ -48,8 +48,8 @@
   .plays button { border: 0; border-radius: 12px; padding: 14px 2px; font-size: 17px; font-weight: 700; letter-spacing: .04em;
     background: var(--gold); color: var(--black); touch-action: manipulation; -webkit-user-select: none; user-select: none; }
   .plays button:active { filter: brightness(1.2); }
-  .errs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 6px 8px 8px; }
-  .errs button { border: 0; border-radius: 10px; padding: 10px 2px; font-size: 14px; background: #26262e; color: #d8d4cc; }
+  .errs { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 5px; padding: 6px 8px 8px; }
+  .errs button { border: 0; border-radius: 10px; padding: 8px 2px; font-size: 13px; line-height: 1.1; background: #26262e; color: #d8d4cc; }
   .plays button:disabled, .errs button:disabled { opacity: .28; }
   #nums { position: fixed; left: 10px; right: 10px; top: calc(env(safe-area-inset-top) + 44px); background: #101014; border: 1px solid #33333c;
     border-radius: 16px; padding: 10px; z-index: 15; box-shadow: 0 12px 32px rgba(0,0,0,.65); }
@@ -175,6 +175,7 @@
       <div class="errs">
         <button data-act="err" data-side="home" data-kind="SERVE_ERROR" id="homeMissBtn">Serve error</button>
         <button data-act="err" data-side="home" data-kind="ATTACK_ERROR">Attack error</button>
+        <button data-act="err" data-side="home" data-kind="VIOLATION">Violation</button>
       </div>
     </section>
     <section class="team" id="awayBox">
@@ -197,6 +198,7 @@
       <div class="errs">
         <button data-act="err" data-side="away" data-kind="SERVE_ERROR" id="awayMissBtn">Serve error</button>
         <button data-act="err" data-side="away" data-kind="ATTACK_ERROR">Attack error</button>
+        <button data-act="err" data-side="away" data-kind="VIOLATION">Violation</button>
       </div>
     </section>
   </main>
@@ -220,7 +222,7 @@
     <button data-act="how" data-kind="TIP" data-hold="JOUST">Tip</button>
     <button data-act="how" data-kind="ROLL">Roll</button>
     <button data-act="how" data-kind="DUMP">Dump</button>
-    <button data-act="how" data-kind="TOOL">Tool</button>
+    <button data-act="how" data-kind="TOOL">Block out</button>
     <button data-act="how" data-kind="BLOCK">Block</button>
   </div>
   <div class="tier t3">
@@ -1333,7 +1335,7 @@
   });
 
   // ---------------------------------------------------------------- how the point was won
-  const KIND_LABEL = { KILL: 'Kill', ACE: 'Ace', MONSTER: 'Monster block', TIP: 'Tip', ROLL: 'Roll shot', DUMP: 'Setter dump', TOOL: 'Tool',
+  const KIND_LABEL = { KILL: 'Kill', ACE: 'Ace', MONSTER: 'Monster block', TIP: 'Tip', ROLL: 'Roll shot', DUMP: 'Setter dump', TOOL: 'Block out (tool)', VIOLATION: 'Violation', ATTACK_ERROR: 'Attack error',
     BLOCK: 'Block', SERVE_ERROR: 'Missed serve', OPP_ERROR: 'Opponent error', KONG: 'Kong (one-hand block)', OVERPASS: 'Overpass kill', JOUST: 'Joust won' };
 
   // Holding Kill, Tip or Monster block picks its extra (overpass kill, joust won, one-hand block).
@@ -1431,14 +1433,17 @@
   /** A one-tap play goes out with its point. A sub or card about to go out goes back to the front of the line. */
   function makeWay() {
     const p = playToSend;
-    if (!p || p === sendingPlay || p.kind === 'PLAYER' || M.playOf(p.kind) || p.kind === 'SERVE_ERROR' || p.kind === 'ATTACK_ERROR') return;
+    if (!p || p === sendingPlay || p.kind === 'PLAYER' || M.playOf(p.kind) || ERRORS[p.kind]) return;
     const extra = {};
     Object.keys(p).forEach(k => { if (['kind', 'side', 'number', 'name', 'id'].indexOf(k) < 0) extra[k] = p[k]; });
     playQueue.unshift({ kind: p.kind, side: p.side, number: p.number, name: p.name, extra, id: p.id, mark: null, rally: null, queuedAt: Date.now() });
     renderQueue();
   }
 
-  /** Serve error / Attack error by [erring]: the point to the other team, and a small tag on the video. */
+  /** The errors with a button under each team (the point goes to the other team). */
+  const ERRORS = { SERVE_ERROR: 'Service error', ATTACK_ERROR: 'Attack error', VIOLATION: 'Violation' };
+
+  /** Serve error / Attack error / Violation by [erring]: the point to the other team, and the error on the video. */
   function oneError(erring, kind) {
     if (!match) { openSetup(); return; }
     if (kind === 'SERVE_ERROR' && match.serving && match.serving !== erring) { toast(M.name(match, erring) + ' isn’t serving'); return; }
@@ -1451,7 +1456,7 @@
     makeWay();
     playToSend = Object.assign({ kind, side, number: '', name: '', id: newId() }, rallyAfter(result));
     commit(result, side, Object.assign(serverForLog(), { kind }));
-    toast((kind === 'SERVE_ERROR' ? 'Service error' : 'Attack error') + ' · ' + M.name(match, erring) + ' · point ' + M.name(match, side));
+    toast(ERRORS[kind] + ' · ' + M.name(match, erring) + ' · point ' + M.name(match, side));
   }
 
   /** The day-of lineup (this set's six) when it's in, otherwise the roster's numbers. */

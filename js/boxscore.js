@@ -16,7 +16,7 @@
 
   const SCORED = /^(POINT|SET_END|MATCH_END)$/;
   const OTHER = { home: 'away', away: 'home' };
-  const LABEL = { SERVE_ERROR: 'Missed serve', ATTACK_ERROR: 'Attack error', OPP_ERROR: 'Their error', GHOST: 'Ghost serve' };
+  const LABEL = { SERVE_ERROR: 'Missed serve', ATTACK_ERROR: 'Attack error', VIOLATION: 'Violation', OPP_ERROR: 'Their error', GHOST: 'Ghost serve' };
 
   /** "ROLL SHOT" → "Roll shot". */
   function sentence(s) { s = String(s || '').toLowerCase(); return s.charAt(0).toUpperCase() + s.slice(1); }
@@ -106,7 +106,7 @@
         t[play.stat]++; t.points++;
         if (e.number || e.player) { const p = playerOf(side, e.number, e.player); p[play.stat]++; p.points++; }
       } else if (kind === 'SERVE_ERROR') { t.onTheirErrors++; o.serveErrors++; }
-      else if (kind === 'OPP_ERROR' || kind === 'ATTACK_ERROR' || kind === 'GHOST') { t.onTheirErrors++; o.otherErrors++; }   // an attack error is one of their other errors
+      else if (kind === 'OPP_ERROR' || kind === 'ATTACK_ERROR' || kind === 'VIOLATION' || kind === 'GHOST') { t.onTheirErrors++; o.otherErrors++; }   // an attack error or a violation is one of their other errors
       else t.unlabeled++;
       // Who served the rally: the scorer page keeps it with the point when the lineups were in.
       let server = '';

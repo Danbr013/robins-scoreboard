@@ -17,6 +17,8 @@
   // A statement play (kill, ace, monster block) takes the whole screen for TAKEOVER_S, then the tag on the bar
   // has the rest; a point play (tip, roll, dump, tool, block) is only the tag, and is dropped after a short wait.
   const TAKEOVER_S = 2.1, STATEMENT_S = 5.6, POINT_S = 3.6, POINT_WAIT_S = 12;
+  /** An error's takeover (and a block out's) holds this much longer: its little scene plays before the word lands. */
+  const MOTION_S = 0.3;
   const KINDS = {
     RUN: ['B', 4, 0, 9], TIED: ['B', 3, 0, 9], CORRECTED: ['B', 3, 0, 9], RUN_STOPPED: ['B', 4, 0, 9], SAVED: ['B', 4, 0, 9], COMEBACK: ['B', 4.5, 0, 9],
     PLAY: ['A', STATEMENT_S, 30, 1], ICED: ['A', 4.6, 20, 1], MILESTONE: ['A', 5, 35, 2], SERVER: ['A', 4.5, 9, 5], SUB: ['A', 4.5, 20, 2],
@@ -25,6 +27,9 @@
     // Small tags beside the bar on the team's side (Dec 3): a play that came in late (or every play in Compact), and
     // SERVICE ERROR / ATTACK ERROR on the side of the team that made it.
     PLAY_TAG: ['B', 4, 0, 9], ERROR: ['B', 3.5, 0, 9],
+    // An error on time (Dec 3, the coach's call): across the screen like KILL!, then its ERROR tag for 3.5 s (who's
+    // serving and the rest wait for it, as they do for a kill's tag on the bar).
+    ERROR_PLAY: ['A', TAKEOVER_S + MOTION_S + 3.5, 30, 1],
   };
   /** A play entered more than this long after its point (or after a later point) is only the small tag: never the
    *  takeover or the bar extension, which would land in the middle of the next rally. The next serve is always later than this. */
@@ -32,11 +37,11 @@
   /** Side tags that say how this point was won: they win over the context tags made by the same point (a run, a tie). */
   const HOW_TAGS = ['PLAY_TAG', 'ERROR'];
   const SIDE_TAGS = ['PLAY_TAG', 'ERROR', 'COMEBACK'];
-  const ERROR_WORDS = { SERVE_ERROR: 'SERVICE ERROR', ATTACK_ERROR: 'ATTACK ERROR' };
+  const ERROR_WORDS = { SERVE_ERROR: 'SERVICE ERROR', ATTACK_ERROR: 'ATTACK ERROR', VIOLATION: 'VIOLATION' };
   const otherSide = side => (side === 'home' ? 'away' : 'home');
   const OVER_TIMEOUT = ['PLAY', 'MILESTONE', 'SUB', 'ICED'];
-  /** Moments drawn across the whole screen (for their first TAKEOVER_S, or all of ICED). */
-  const TAKEOVERS = ['PLAY', 'ICED'];
+  /** Moments drawn across the whole screen (for their first TAKEOVER_S, or all of ICED and an error). */
+  const TAKEOVERS = ['PLAY', 'ICED', 'ERROR_PLAY'];
   /** Plays still go on after a break card up to this long; after a longer break they're old news. */
   const BREAK_KEEPS_PLAYS = 90000;
   const slot = k => KINDS[k][0];
@@ -55,6 +60,8 @@
   function handName(aces) { return aces >= 6 ? 'ROYAL FLUSH' : aces === 5 ? 'FIVE OF A KIND' : aces === 4 ? 'FOUR OF A KIND' : ''; }
   /** An ace's takeover holds this much longer than TAKEOVER_S, to read the cards and the streak. */
   const ACE_HOLD_S = 0.6;
+  /** How much longer than TAKEOVER_S a statement play's takeover holds. */
+  const holdFor = kind => (kind === 'ACE' ? ACE_HOLD_S : kind === 'TOOL' ? MOTION_S : 0);
   const statForPlay = kind => { const p = M.playOf(kind); return p ? STATS.find(s => s[0] === p.stat) : null; };
   /** How long after a point its play can still use what the point did (saved a set point, a run…). */
   const CONTEXT_MS = 40000;
@@ -382,22 +389,25 @@
           return;
         }
         enqueue(moment('PLAY', { id: String(p.id || ''), side, number: p.number || '', name: p.name || '', word: kind, count: pl ? pl[play.stat] : 0, statement, party,
-          aces: kind === 'ACE' && aceRun ? aceRun.count : 0, hold: statement ? TAKEOVER_S + (kind === 'ACE' ? ACE_HOLD_S : 0) : 0,
+          aces: kind === 'ACE' && aceRun ? aceRun.count : 0, hold: statement ? TAKEOVER_S + holdFor(kind) : 0,
           context: statement ? contextFor(side, p, now, special) : '', wait: statement ? 30 : POINT_WAIT_S,
-          seconds: statement ? STATEMENT_S + (kind === 'ACE' ? ACE_HOLD_S : 0) : POINT_S }), now);
-      } else if (kind === 'SERVE_ERROR' || kind === 'ATTACK_ERROR') {
-        // [side] won the point on the other team's error. A missed serve after this team's own timeout is the timeout
-        // icing the server (the small tag in Compact); otherwise the error gets a small tag on the side that made it.
+          seconds: statement ? STATEMENT_S + holdFor(kind) : POINT_S }), now);
+      } else if (ERROR_WORDS[kind]) {
+        // [side] won the point on the other team's error (Serve error, Attack error, Violation). A missed serve after
+        // this team's own timeout is the timeout icing the server. On time, an error goes across the screen like
+        // KILL! and then its small tag sits on the half of the team that made it; late (or in Compact), only the tag.
         const lp = lastPoint;
-        if (kind === 'SERVE_ERROR' && lp && lp.iced && lp.side === side && now - lp.at <= CONTEXT_MS && samePoint(lp, p)) {
+        const recent = lp && lp.side === side && samePoint(lp, p) && now - lp.at <= CONTEXT_MS;
+        if (kind === 'SERVE_ERROR' && recent && lp.iced) {
           lp.iced = false;
-          if (compact) tag(moment('PLAY_TAG', { side, word: 'ICED' }), now);
+          if (compact || isLate(p, side, now)) tag(moment('PLAY_TAG', { side, word: 'ICED' }), now);
           else enqueue(moment('ICED', { side, home: lp.home, away: lp.away, setNumber: lp.set }), now);
           return;
         }
-        if (errorTags && lp && lp.side === side && samePoint(lp, p) && now - lp.at <= CONTEXT_MS) {
-          tag(moment('ERROR', { side: otherSide(side), word: ERROR_WORDS[kind], id: String(p.id || '') }), now);
-        }
+        if (!errorTags || !recent) return;
+        const erring = otherSide(side), id = String(p.id || '');
+        if (compact || isLate(p, side, now)) tag(moment('ERROR', { side: erring, word: ERROR_WORDS[kind], id }), now);
+        else enqueue(moment('ERROR_PLAY', { side: erring, word: kind, id, hold: TAKEOVER_S + MOTION_S }), now);
       } else if (kind === 'SUB') {
         enqueue(moment('SUB', { side, number: p.number || '', name: p.name || '', out: p.out || '', outName: p.outName || '', word: 'SUB' }), now);
       } else if (kind === 'POTM') {
@@ -454,8 +464,14 @@
       let shown = a ? { moment: a, kind: a.kind, t: (now - a.startedAt) / 1000,
         length: a.kind === 'TIMEOUT' ? (a.until - a.startedAt) / 1000 : a.kind === 'INTRO' ? INTRO_MS / 1000 : a.seconds } : null;
       // A statement play is the takeover first, then the tag on the bar (which gets the rest of its time).
-      let takeover = null;
+      let takeover = null, errorTail = null;
       if (shown && shown.kind === 'ICED') { takeover = shown; shown = null; }
+      else if (shown && shown.kind === 'ERROR_PLAY') {
+        // An error: the takeover, then its small tag on the half of the team that made it.
+        if (shown.t < a.hold) takeover = shown;
+        else errorTail = { moment: Object.assign({}, a, { kind: 'ERROR', word: ERROR_WORDS[a.word] }), kind: 'ERROR', t: shown.t - a.hold, length: shown.length - a.hold };
+        shown = null;
+      }
       else if (shown && shown.kind === 'PLAY' && a.statement) {
         const hold = a.hold || TAKEOVER_S;
         if (shown.t < hold) { takeover = shown; shown = null; }
@@ -465,7 +481,7 @@
       const sit = s ? M.situation(s) : null;
       const key = sit ? s.setNumber + '-' + sit.side + '-' + sit.kind : null;
       if (key !== situationKey) { situationKey = key; situationSince = now; }
-      const busy = !!shown || !!takeover;
+      const busy = !!shown || !!takeover || !!errorTail;
       let t = null;
       // A set point tag sits where a run's would: the run waits. Of the tags one point made, how it was won shows first.
       const rank = m => (HOW_TAGS.indexOf(m.kind) >= 0 ? 1 : 0);
@@ -479,7 +495,7 @@
       return {
         pops: popNow,
         pointTag: busy || !sit || covers ? null : { situation: sit, t: (now - situationSince) / 1000 },
-        tag: t ? { moment: t, kind: t.kind, t: (now - t.startedAt) / 1000, length: t.seconds } : null,
+        tag: errorTail || (t ? { moment: t, kind: t.kind, t: (now - t.startedAt) / 1000, length: t.seconds } : null),
         takeover,
         extension: shown && slot(shown.kind) === 'A' ? shown : null,
         panel: shown && slot(shown.kind) === 'C' ? shown : null,
@@ -505,7 +521,7 @@
     };
   }
 
-  const api = { Director, KINDS, TAKEOVER_S, STATEMENT_S, POINT_S, BIG_HAND, MAX_CARDS, ACE_HOLD_S, LATE_MS, ERROR_WORDS, handName, extrasFrom, isMilestone, statLine, ordinal, statForPlay };
+  const api = { Director, KINDS, TAKEOVER_S, STATEMENT_S, POINT_S, BIG_HAND, MAX_CARDS, ACE_HOLD_S, MOTION_S, LATE_MS, ERROR_WORDS, holdFor, handName, extrasFrom, isMilestone, statLine, ordinal, statForPlay };
   root.RobinsDirector = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

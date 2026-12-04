@@ -461,7 +461,7 @@
     function drawTakeover(s, st, shown) {
       if (!shown.moment.side) return;
       if (shown.kind === 'ICED') iced(s, st, shown);
-      else statement(s, st, shown);
+      else statement(s, st, shown);      // a statement play, or an error (ERROR_PLAY: word = SERVE_ERROR / ATTACK_ERROR / VIOLATION)
     }
 
     /** Text with no entry in texts() (trails and shadows of a word that is drawn once for real). */
@@ -486,19 +486,29 @@
 
     // KILL! / ACE! / MONSTER BLOCK!: a slanted band in the team's color across the screen for TAKEOVER_S.
     const BAND_Y = 316, BAND_H = 226, BAND_TILT = -4 * Math.PI / 180;
+    // Errors and a block out play a little scene before their word lands (Dec 3): the serve into the net (SERVICE ERROR),
+    // the hit out past the line (ATTACK ERROR), the whistle (VIOLATION), off the blockers' hands and away (BLOCK OUT!).
+    // When the word comes in, when the scene's hit lands, and how hard the band shakes then.
+    const SCENES = { SERVE_ERROR: { word: 0.6, hit: 0.55, amp: 6 }, ATTACK_ERROR: { word: 0.55, hit: 0.5, amp: 4 },
+      VIOLATION: { word: 0.45, hit: 0.3, amp: 0 }, TOOL: { word: 0.5, hit: 0.45, amp: 7 } };
+    /** The scene plays this far out on the side the band flies toward; the word moves the other way to make room. */
+    const SCENE_X = 470, SCENE_WORD_X = 100, SCENE_WORD_W = 820;
+    const ERROR_BAND = ['#3A3A42', '#18181C'], BALL = '#F7F5EF', SEAM = '#3A3A40', WHISTLE = '#F2C230', INK = '#1B1B1F', PING = '#DFF6FF';
     function statement(s, st, shown) {
-      const m = shown.moment, t = shown.t, L = m.hold || D.TAKEOVER_S;   // an ace holds a little longer
-      const play = M.playOf(m.word) || { word: m.word + '!' };
-      const color = teamColor(st, m.side), ink = textOn(color);
+      const m = shown.moment, t = shown.t, L = m.hold || D.TAKEOVER_S;   // an ace, an error and a block out hold a little longer
+      const err = D.ERROR_WORDS[m.word] || '', scene = SCENES[m.word] || null;
+      const play = err ? { word: err } : M.playOf(m.word) || { word: m.word + '!' };
+      // An error is the team that made it: a charcoal band with that team's color on its edges, the word in cream.
+      const color = teamColor(st, m.side), ink = err ? CREAM : textOn(color);
       const home = m.side === 'home', dir = home ? 1 : -1;
       const monster = m.word === 'MONSTER' || m.word === 'KONG', ace = m.word === 'ACE';
       // The kill and ace bands fly in from the team's own side; the monster block comes down like a roof.
       const inP = monster ? easeIn(t / 0.22) : easeOut(t / 0.28);
       const outP = easeIn((t - (L - 0.34)) / 0.34);
-      const hit = monster ? 0.22 : 0.3;
+      const hit = scene ? scene.hit : monster ? 0.22 : 0.3;
       const since = t - hit;
       const decay = since > 0 ? Math.max(0, 1 - since / (monster ? 0.55 : 0.32)) : 0;
-      const amp = monster ? 17 : 7;
+      const amp = scene ? scene.amp : monster ? 17 : 7;
       const shakeX = decay * amp * Math.sin(since * 95), shakeY = decay * amp * 0.6 * Math.cos(since * 120);
       const bw = 2100, bh = BAND_H;
 
@@ -511,7 +521,8 @@
       else c.translate(-dir * (1 - inP) * 1900 + dir * outP * 1900, 0);
 
       // The band: team color, faint stripes, the logo as a watermark, gold edges.
-      c.fillStyle = hgrad(-bw / 2, bw / 2, home ? [color, darker(color, 0.55)] : [darker(color, 0.55), color]);
+      const fill = err ? ERROR_BAND : [color, darker(color, 0.55)];
+      c.fillStyle = hgrad(-bw / 2, bw / 2, home ? fill : [fill[1], fill[0]]);
       c.globalAlpha = 0.97; c.fillRect(-bw / 2, -bh / 2, bw, bh); c.globalAlpha = 1;
       c.save();
       clip(-bw / 2, -bh / 2, bw, bh);
@@ -521,10 +532,11 @@
       }
       const img = teamLogo(st, m.side);
       if (img) fit(img, home ? 360 : -360 - 280, -bh / 2 - 24, 280, bh + 48, false, 0.13);
-      if (!ace && !monster) streaks(t, dir, bh);
+      if (!ace && !monster && !scene) streaks(t, dir, bh);
       c.restore();
-      fillRect(-bw / 2, -bh / 2 - 7, bw, 7, GOLD);
-      fillRect(-bw / 2, bh / 2, bw, 7, GOLD);
+      const edge = err ? color : GOLD;
+      fillRect(-bw / 2, -bh / 2 - 7, bw, 7, edge);
+      fillRect(-bw / 2, bh / 2, bw, 7, edge);
       c.globalAlpha = 0.75;
       fillRect(-bw / 2, -bh / 2 - 18, bw, 2, CREAM);
       fillRect(-bw / 2, bh / 2 + 16, bw, 2, CREAM);
@@ -533,24 +545,28 @@
       // An ace: a card for every ace in a row (FOUR OF A KIND! at four, FIVE OF A KIND! with a joker, then ROYAL FLUSH!).
       const lay = ace ? aceLayout(Math.max(1, Math.min(D.MAX_CARDS, m.aces || 1))) : null;
       if (ace) aceCards(t, m, st, color, lay, Math.max(1, m.aces || 1));
-      // The word slams in (with a speed trail for a kill), then shakes on impact.
-      const wordX = ace ? lay.wordX : 0, wordY = -34;
-      const slam = easeOut((t - (monster ? 0.2 : 0.16)) / 0.18);
+      if (scene) drawScene(st, m, t, dir, bh);
+      // The word slams in (with a speed trail for a kill), then shakes on impact. An error's word drops in from above
+      // (VIOLATION slides out from the whistle) after its scene.
+      const wordX = ace ? lay.wordX : scene ? -dir * SCENE_WORD_X : 0, wordY = -34;
+      const slam = easeOut((t - (scene ? scene.word : monster ? 0.2 : 0.16)) / 0.18);
       if (slam > 0) {
         const word = ace ? lay.word : play.word;
-        const k = 1 + (monster ? 1.1 : 1.35) * (1 - slam);
-        const size = fitText(word, 184, ace ? lay.wordW : 1150, 'd');
+        const k = err ? 1 : 1 + (monster ? 1.1 : 1.35) * (1 - slam);
+        const size = fitText(word, 184, ace ? lay.wordW : scene ? SCENE_WORD_W : 1150, 'd');
+        const dx = m.word === 'VIOLATION' ? dir * (1 - slam) * 260 : 0, dy = err && m.word !== 'VIOLATION' ? -(1 - slam) * 240 : 0;
         c.save();
-        c.translate(wordX, wordY); c.scale(k, k); c.transform(1, 0, -0.14, 1, 0, 0);
+        c.translate(wordX + dx, wordY + dy); c.scale(k, k); c.transform(1, 0, -0.14, 1, 0, 0);
         font('d', size); c.textAlign = 'center';
         const by = midline(word);
-        if (!monster && slam < 1) for (let i = 3; i >= 1; i--) ghost(word, -dir * i * 40 * (1 - slam), by, ink, 0.2 * slam);
+        if (!monster && !err && slam < 1) for (let i = 3; i >= 1; i--) ghost(word, -dir * i * 40 * (1 - slam), by, ink, 0.2 * slam);
         ghost(word, 7, by + 7, 'rgba(0,0,0,0.38)', slam);
         text(word, 0, by, 'd', size, ink, 'center', slam);
         c.restore();
       }
       // Who did it (a cream strip: it reads on any team color), with what the point meant (5–0 RUN, SAVES SET POINT…).
-      const nameP = easeOut((t - 0.5) / 0.24);
+      // An error names only the team.
+      const nameP = easeOut((t - (scene ? scene.word + 0.3 : 0.5)) / 0.24);
       if (nameP > 0) {
         const who = (String(m.name || '').trim() || M.name(s, m.side)).toUpperCase();
         const num = m.number ? String(m.number) : '';
@@ -589,7 +605,137 @@
       if (m.party) confetti(t - 0.2, 31, [GOLD, CREAM, color], 70, L - 0.2);
       // A flash on impact (above the bar only).
       const fp = (t - hit) / 0.16;
-      if (fp >= 0 && fp <= 1) { c.globalAlpha = (monster ? 0.36 : 0.28) * (1 - fp); fillRect(0, 0, W, BAR_Y - 16, '#FFFFFF'); c.globalAlpha = 1; }
+      if (fp >= 0 && fp <= 1) { c.globalAlpha = (monster ? 0.36 : err ? 0.14 : 0.28) * (1 - fp); fillRect(0, 0, W, BAR_Y - 16, '#FFFFFF'); c.globalAlpha = 1; }
+    }
+
+    function circle(x, y, r, style) { c.fillStyle = style; c.beginPath(); c.arc(x, y, r, 0, 2 * Math.PI); c.fill(); }
+    function ring(x, y, r, width, style) { c.strokeStyle = style; c.lineWidth = width; c.beginPath(); c.arc(x, y, r, 0, 2 * Math.PI); c.stroke(); }
+    function line(pts, width, style) {
+      c.strokeStyle = style; c.lineWidth = width; c.lineCap = 'round'; c.lineJoin = 'round';
+      c.beginPath(); pts.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.stroke();
+    }
+    /** A volleyball r across, turned by [spin]: white, three curved seams. */
+    function ball(x, y, r, spin, alpha) {
+      if (alpha <= 0) return;
+      const a0 = c.globalAlpha;
+      c.globalAlpha = a0 * alpha;
+      circle(x, y, r, BALL);
+      for (let i = 0; i < 3; i++) {
+        const a = spin + i * 2 * Math.PI / 3, cx = x + 1.15 * r * Math.cos(a), cy = y + 1.15 * r * Math.sin(a);
+        const pts = [];
+        for (let j = 0; j <= 8; j++) { const th = a + Math.PI - 0.9 + 1.8 * j / 8; pts.push([cx + 0.95 * r * Math.cos(th), cy + 0.95 * r * Math.sin(th)]); }
+        line(pts, r / 10, SEAM);
+      }
+      ring(x, y, r, r / 12, 'rgba(0,0,0,0.35)');
+      c.globalAlpha = a0;
+    }
+    /** The ball's path before its hit: from [x0, y0] to [x1, y1] over [t0, t1], [lift] higher at the middle, with a short trail. */
+    function flight(t, t0, t1, x0, y0, x1, y1, lift, spin) {
+      for (let i = 3; i >= 0; i--) {
+        const u = (t - i * 0.03 - t0) / (t1 - t0);
+        if (u < 0 || u > 1) continue;
+        const x = x0 + (x1 - x0) * u, y = y0 + (y1 - y0) * u - lift * 4 * u * (1 - u);
+        ball(x, y, 24, spin * u, i ? 0.22 * (1 - i / 4) : 1);
+      }
+    }
+
+    /** The scene before an error's word (or BLOCK OUT!), in band units: the band runs ±BAND_H/2 tall, the screen ±640 wide. */
+    function drawScene(st, m, t, dir, bh) {
+      const x = dir * SCENE_X;
+      if (m.word === 'SERVE_ERROR') {
+        // The serve arcs into the top of the net: the net shakes, a spark flies, the ball drops down the net.
+        const top = -bh / 2 + 14, bot = bh / 2 - 12, hw = 34;
+        const wob = t > 0.55 ? 12 * Math.max(0, 1 - (t - 0.55) / 0.4) * Math.sin((t - 0.55) * 38) : 0;
+        const show = clamp((t - 0.05) / 0.2, 0, 1), nx = x + dir * wob;
+        const a0 = c.globalAlpha;
+        c.globalAlpha = a0 * show;
+        for (let i = 0; i <= 6; i++) line([[nx - hw + i * hw / 3, top + 12], [nx - hw + i * hw / 3, bot]], 2, 'rgba(255,255,255,0.5)');
+        for (let y = top + 24; y <= bot; y += 12) line([[nx - hw, y], [nx + hw, y]], 2, 'rgba(255,255,255,0.5)');
+        fillRect(x - hw - 6, top, 2 * hw + 12, 12, CREAM);
+        c.globalAlpha = a0;
+        if (t >= 0.22 && t < 0.55) flight(t, 0.22, 0.55, x - dir * 1030, 40, x - dir * 30, -74, 75, dir * 9);
+        else if (t >= 0.55) {
+          const v = Math.min(1, (t - 0.55) / 0.42);
+          ball(x - dir * (30 + 26 * v), Math.min(82, -74 + 160 * v * v), 24, dir * (9 + 3 * v), 1);
+        }
+        const p = (t - 0.55) / 0.25;
+        if (p >= 0 && p <= 1) for (let i = 0; i < 7; i++) {
+          const th = i * 2 * Math.PI / 7 + 0.3, r0 = 14 + 26 * p, r1 = r0 + 18 * (1 - p), cx = x - dir * 8, cy = -78;
+          c.globalAlpha = a0 * (1 - p);
+          line([[cx + r0 * Math.cos(th), cy + r0 * Math.sin(th)], [cx + r1 * Math.cos(th), cy + r1 * Math.sin(th)]], 4, GOLD);
+          c.globalAlpha = a0;
+        }
+      } else if (m.word === 'ATTACK_ERROR') {
+        // The hit streaks across and out past the gold line, which flares, and the ball flies off the top.
+        const show = clamp((t - 0.08) / 0.18, 0, 1), flare = t > 0.5 ? Math.max(0, 1 - (t - 0.5) / 0.35) : 0;
+        const gw = 18 + 24 * flare, a0 = c.globalAlpha;
+        c.globalAlpha = a0 * show * (0.22 + 0.4 * flare);
+        fillRect(x - gw / 2, -bh / 2, gw, bh, GOLD);
+        c.globalAlpha = a0 * show;
+        fillRect(x - 2.5, -bh / 2, 5, bh, GOLD);
+        c.globalAlpha = a0;
+        if (t >= 0.18 && t < 0.5) flight(t, 0.18, 0.5, -dir * 620, 34, x, 4, 0, dir * 8);
+        else if (t >= 0.5) {
+          const v = (t - 0.5) / 0.3;
+          if (v <= 1) ball(x + dir * 170 * v, 4 - 60 * v - 520 * v * v, 24, dir * (8 + 4 * v), 1);
+        }
+      } else if (m.word === 'VIOLATION') {
+        // A whistle pops in and blows: two gold rings go out from it.
+        const sc = t < 0.16 ? 0 : easeOutBack((t - 0.16) / 0.24), wy = -4;
+        const a0 = c.globalAlpha;
+        [0.36, 0.56].forEach(t0 => {
+          const u = (t - t0) / 0.5;
+          if (u < 0 || u > 1) return;
+          c.globalAlpha = a0 * 0.9 * (1 - u);
+          ring(x, wy, 52 + 130 * u, 6, GOLD);
+          c.globalAlpha = a0;
+        });
+        if (sc > 0) {
+          const k = sc;
+          c.lineWidth = 5 * k; c.strokeStyle = INK;
+          ring(x - dir * 34 * k, wy - 34 * k, 11 * k, 4 * k, INK);           // the lanyard ring
+          const mx0 = Math.min(x + dir * 8 * k, x + dir * 74 * k), mw = 66 * k;   // the mouthpiece
+          fillRect(mx0, wy - 40 * k, mw, 28 * k, WHISTLE);
+          c.strokeRect(mx0, wy - 40 * k, mw, 28 * k);
+          circle(x, wy, 40 * k, WHISTLE);
+          ring(x, wy, 40 * k, 5 * k, INK);
+          circle(x - dir * 6 * k, wy + 4 * k, 10 * k, INK);
+        }
+      } else if (m.word === 'TOOL') {
+        // The other team's hands come up; the hit catches their fingertips (a ping) and flies off and out.
+        const other = m.side === 'home' ? 'away' : 'home', hand = teamColor(st, other);
+        const off = (1 - easeOut((t - 0.06) / 0.26)) * 260;
+        [-1, 1].forEach(h => {
+          const cx = x + h * 36;
+          [[cx - 27, 34 + off, 54, 66, 14]].concat([0, 1, 2, 3].map(i => {
+            const fh = i === 0 || i === 3 ? 42 : 50;
+            return [cx - 25 + i * 13.5, 40 + off - fh, 11, fh + 4, 5.5];
+          })).forEach(r => fillRR(r[0] - 3, r[1] - 3, r[2] + 6, r[3] + 6, r[4] + 3, CREAM));
+          fillRR(cx - 27, 34 + off, 54, 66, 14, hand);
+          [0, 1, 2, 3].forEach(i => {
+            const fh = i === 0 || i === 3 ? 42 : 50;
+            fillRR(cx - 25 + i * 13.5, 40 + off - fh, 11, fh + 4, 5.5, hand);
+          });
+        });
+        const hx = x - dir * 14, hy = -34;
+        if (t >= 0.12 && t < 0.45) flight(t, 0.12, 0.45, -dir * 600, 40, hx, hy, 10, dir * 8);
+        else if (t >= 0.45) {
+          const v = (t - 0.45) / 0.35;
+          if (v <= 1) ball(hx + dir * 190 * v, hy - 600 * v, 24, dir * (8 + 5 * v), 1);
+        }
+        const p = (t - 0.45) / 0.3;
+        if (p >= 0 && p <= 1) {
+          const a0 = c.globalAlpha;
+          c.globalAlpha = a0 * 0.9 * (1 - p);
+          ring(hx, hy, 12 + 70 * p, 4, '#FFFFFF');
+          c.globalAlpha = a0 * (1 - p);
+          for (let i = 0; i < 8; i++) {
+            const th = i * Math.PI / 4 + 0.4;
+            line([[hx + (18 + 30 * p) * Math.cos(th), hy + (18 + 30 * p) * Math.sin(th)], [hx + (30 + 46 * p) * Math.cos(th), hy + (30 + 46 * p) * Math.sin(th)]], 3, PING);
+          }
+          c.globalAlpha = a0;
+        }
+      }
     }
 
     /** Confetti falling from the top (seeded, so it falls the same way every time), fading out by [until]. */

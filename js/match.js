@@ -333,7 +333,7 @@
     TIP: { tier: 'point', stat: 'kills', label: 'TIP' },
     ROLL: { tier: 'point', stat: 'kills', label: 'ROLL SHOT' },
     DUMP: { tier: 'point', stat: 'kills', label: 'SETTER DUMP' },
-    TOOL: { tier: 'point', stat: 'kills', label: 'TOOL' },
+    TOOL: { tier: 'statement', stat: 'kills', word: 'BLOCK OUT!', label: 'BLOCK OUT' },   // off the block and out (Dec 3)
     BLOCK: { tier: 'point', stat: 'blocks', label: 'BLOCK' },
     OVERPASS: { tier: 'point', stat: 'kills', label: 'OVERPASS PUNISHED' },   // hold Kill
     JOUST: { tier: 'point', stat: 'kills', label: 'JOUST WON' },              // hold Tip
