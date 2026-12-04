@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="170" viewBox="0 0 120 170">
+<rect x="30" y="8" width="10" height="156" rx="5" fill="#141418"/>
+<g stroke="#141418" stroke-width="10" stroke-linejoin="round"><rect x="40" y="14" width="64" height="48" fill="#141418"/></g><rect x="40" y="14" width="16" height="16" fill="#E0262F"/><rect x="40" y="30" width="16" height="16" fill="#F5C518"/><rect x="40" y="46" width="16" height="16" fill="#E0262F"/><rect x="56" y="14" width="16" height="16" fill="#F5C518"/><rect x="56" y="30" width="16" height="16" fill="#E0262F"/><rect x="56" y="46" width="16" height="16" fill="#F5C518"/><rect x="72" y="14" width="16" height="16" fill="#E0262F"/><rect x="72" y="30" width="16" height="16" fill="#F5C518"/><rect x="72" y="46" width="16" height="16" fill="#E0262F"/><rect x="88" y="14" width="16" height="16" fill="#F5C518"/><rect x="88" y="30" width="16" height="16" fill="#E0262F"/><rect x="88" y="46" width="16" height="16" fill="#F5C518"/>
+<rect x="40" y="14" width="64" height="48" fill="none" stroke="#141418" stroke-width="4"/>
+<circle cx="35" cy="10" r="7" fill="#F5C518" stroke="#141418" stroke-width="3"/></svg>

@@ -56,7 +56,7 @@
 
   /** What counts, word for word the same as Film Room's Player stats. */
   const STAT_RULES = 'Kills include tips, roll shots, setter dumps, tools (off the block: a block touch or block out), ' +
-    'overpasses punished and jousts won; blocks include monster blocks and one-hand blocks (Kong); points are kills, aces and blocks. ' +
+    'overpasses punished and jousts won; blocks include monster blocks; points are kills, aces and blocks. ' +
     'Errors are by team: missed serves, and their other errors (Film Room splits them by kind and player).';
 
   function blankPlayer(num, name) { return { num: String(num || ''), name: name || '', kills: 0, aces: 0, blocks: 0, points: 0, serves: 0, serveErrors: 0 }; }

@@ -216,7 +216,7 @@
   <div class="tier t1">
     <button class="k" data-act="how" data-kind="KILL" data-hold="OVERPASS">Kill</button>
     <button class="k" data-act="how" data-kind="ACE" id="howAce">Ace</button>
-    <button class="k" data-act="how" data-kind="MONSTER" data-hold="KONG">Monster block</button>
+    <button class="k" data-act="how" data-kind="MONSTER">Monster block</button>
   </div>
   <div class="tier t2">
     <button data-act="how" data-kind="TIP" data-hold="JOUST">Tip</button>
@@ -230,7 +230,7 @@
     <button data-act="how" data-kind="OPP_ERROR">Their error</button>
     <button class="x" data-act="howclose">✕</button>
   </div>
-  <div class="hint">Hold Kill for an overpass kill · hold Tip for a joust won · hold Monster block for a one-hand block (Kong)</div>
+  <div class="hint">Hold Kill for an overpass kill · hold Tip for a joust won</div>
 </div>
 
 <!-- After a play: who made it? (optional; it goes on the video if the animation is still up) -->
@@ -411,7 +411,7 @@
   <ul class="tips">
     <li><b>One tap per point.</b> The big panel gives that team a plain point. <b>Kill, Ace, Block</b> give the point <i>and</i> start the animation at once. Then the team's numbers pop up for a few seconds: tap who did it if you like (it can wait).</li>
     <li><b>Serve error / Attack error</b> sit under the team that made the error and give the point to the other team. The video shows a small SERVICE ERROR or ATTACK ERROR tag (Match setup can turn those off).</li>
-    <li><b>Hold Kill</b> for tip, roll shot, setter dump, tool, overpass or joust; <b>hold Block</b> for monster block or a one-hand block (Kong).</li>
+    <li><b>Hold Kill</b> for tip, roll shot, setter dump, tool, overpass or joust; <b>hold Block</b> for a monster block.</li>
     <li><b>Late plays stay small.</b> The full-screen animation only plays with its point; anything entered later is a small tag beside the bar.</li>
     <li><b>T/O</b> uses one of the team's timeouts for this set (the button shows how many are used). It puts a 30-second timeout banner on the video and offers the full timeout screen.</li>
     <li><b>Serve</b> moves the serve. Points move it automatically.</li>
@@ -1336,7 +1336,7 @@
 
   // ---------------------------------------------------------------- how the point was won
   const KIND_LABEL = { KILL: 'Kill', ACE: 'Ace', MONSTER: 'Monster block', TIP: 'Tip', ROLL: 'Roll shot', DUMP: 'Setter dump', TOOL: 'Block out (tool)', VIOLATION: 'Violation', ATTACK_ERROR: 'Attack error',
-    BLOCK: 'Block', SERVE_ERROR: 'Missed serve', OPP_ERROR: 'Opponent error', KONG: 'Kong (one-hand block)', OVERPASS: 'Overpass kill', JOUST: 'Joust won' };
+    BLOCK: 'Block', SERVE_ERROR: 'Missed serve', OPP_ERROR: 'Opponent error', KONG: 'Monster block', OVERPASS: 'Overpass kill', JOUST: 'Joust won' };
 
   // Holding Kill, Tip or Monster block picks its extra (overpass kill, joust won, one-hand block).
   let holdTimer = null, holdFired = 0;
@@ -1508,7 +1508,7 @@
     toast(KIND_LABEL[f.kind] + ' · #' + num + (nm ? ' ' + nm : ''));
   }
 
-  // Holding Kill or Block opens the other plays for that team (tip, roll, dump, tool, overpass, joust; monster, Kong).
+  // Holding Kill or Block opens the other plays for that team (tip, roll, dump, tool, overpass, joust; monster block).
   let moreTimer = null, moreFired = 0;
   document.addEventListener('pointerdown', e => {
     const b = e.target.closest('.plays [data-more]');

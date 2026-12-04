@@ -359,7 +359,7 @@
     }
 
     function event(p, now) {
-      const kind = String(p.kind || '').toUpperCase();
+      const kind = M.kindOf(p.kind);     // KONG is a monster block
       const side = p.side === 'away' ? 'away' : 'home';
       const play = M.playOf(kind);
       if (kind === 'PLAYER') { amend(p); return; }
@@ -376,7 +376,7 @@
           // A card for every ace in the run: four of a kind (confetti), five of a kind (a joker), a royal flush (both).
           if (aceRun && aceRun.count >= BIG_HAND) party = true;
         }
-        if ((kind === 'MONSTER' || kind === 'KONG') && rally && rally.set === track.set) {
+        if (kind === 'MONSTER' && rally && rally.set === track.set) {
           // Block party: two monster blocks within 5 rallies, or three in a set.
           const list = track.monsters[side];
           const near = list.length && rally.total - list[list.length - 1] <= 5;

@@ -139,7 +139,9 @@
   const renderer = B.Renderer({
     logo: id => (String(id || '').indexOf('event:') === 0 ? imageFor(eventLogos[String(id).slice(6)]) : imageFor(T.logoUrl(id))),
     sponsor: i => { const sp = sponsors[i]; return sp ? { name: sp.name, image: sp.logo ? imageFor(sp.logo) : null } : null; },
+    fx: name => imageFor('img/fx/' + name + '.png'),
   });
+  ['ball-body', 'ball-shade', 'whistle', 'hand', 'flag'].forEach(n => imageFor('img/fx/' + n + '.png'));   // the scenes' art, loaded ahead
   let lastFrame = null, frameNo = 0, loopTimer = 0, lastDraw = 0;
   function layoutOf(st) { return st.layout === 'box' ? 'box' : 'bar'; }
   function fullCard(b) { return !!(b && b.card && b.card.type && b.card.type !== 'intro'); }

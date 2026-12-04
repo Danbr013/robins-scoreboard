@@ -329,7 +329,6 @@
     KILL: { tier: 'statement', stat: 'kills', word: 'KILL!', label: 'KILL' },
     ACE: { tier: 'statement', stat: 'aces', word: 'ACE!', label: 'ACE' },
     MONSTER: { tier: 'statement', stat: 'blocks', word: 'MONSTER BLOCK!', label: 'MONSTER BLOCK' },
-    KONG: { tier: 'statement', stat: 'blocks', word: 'KONG!', label: 'ONE-HAND BLOCK' },     // hold Monster block
     TIP: { tier: 'point', stat: 'kills', label: 'TIP' },
     ROLL: { tier: 'point', stat: 'kills', label: 'ROLL SHOT' },
     DUMP: { tier: 'point', stat: 'kills', label: 'SETTER DUMP' },
@@ -338,10 +337,13 @@
     OVERPASS: { tier: 'point', stat: 'kills', label: 'OVERPASS PUNISHED' },   // hold Kill
     JOUST: { tier: 'point', stat: 'kills', label: 'JOUST WON' },              // hold Tip
   };
-  const playOf = kind => PLAYS[String(kind || '').toUpperCase()] || null;
+  // KONG (a one-hand block, 0.8 to 0.9.3) is a monster block now (Dec 4): older apps and saved matches still send it.
+  const ALIASES = { KONG: 'MONSTER' };
+  const kindOf = kind => { const k = String(kind || '').toUpperCase(); return ALIASES[k] || k; };
+  const playOf = kind => PLAYS[kindOf(kind)] || null;
 
   const api = {
-    PLAYS, playOf,
+    PLAYS, playOf, kindOf,
     PRESETS, CAP_CHOICES, TIMEOUT_CHOICES, isValid, DEFAULT_FORMAT, normFormat, presetFor, capFor, timeoutLimit, timeoutsLeft,
     other, setsToWin, targetFor, isSetWon, formatLabel, formatWords, sameFormat,
     newMatch, point, removePoint, setServing, timeout, rename,
